@@ -1,0 +1,173 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-canvas: #111317;
+  --bg-surface: #161920;
+  --bg-elevated: #1c2028;
+  --ink-primary: #f2ece1;
+  --ink-sand: #d9cbb3;
+  --ink-muted: #9a8f7d;
+  --hairline: rgba(217, 203, 179, 0.13);
+  --hairline-strong: rgba(217, 203, 179, 0.26);
+  --accent-signal: #2f6bff;
+  --accent-signal-hover: #477dff;
+  --status-ok: #38b778;
+  --status-warn: #d89b3c;
+  --status-err: #e05a5a;
+}
+
+@layer base {
+  html {
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--bg-canvas);
+    overflow-x: hidden;
+  }
+}
+
+/* Subtle inline SVG film grain overlay */
+.film-grain {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  opacity: 0.032;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Volumetric top light shaft */
+.hero-shaft {
+  background:
+    radial-gradient(62% 48% at 50% -8%, rgba(47, 107, 255, 0.17), transparent 70%),
+    radial-gradient(40% 35% at 84% 12%, rgba(217, 203, 179, 0.07), transparent 72%);
+}
+
+/* 1px hairline technical grid */
+.hairline-panel {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--hairline);
+}
+
+.hairline-panel-elevated {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--hairline-strong);
+}
+
+/* Cursor-spotlight dark card */
+.spotlight-card {
+  position: relative;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--hairline);
+  transition: border-color 200ms ease, transform 220ms ease;
+}
+
+.spotlight-card::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease;
+  background: radial-gradient(
+    260px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+    rgba(217, 203, 179, 0.14),
+    transparent 65%
+  );
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .spotlight-card:hover {
+    border-color: var(--hairline-strong);
+  }
+  .spotlight-card:hover::before {
+    opacity: 1;
+  }
+}
+
+/* Primary CTA strictly reserved for Electric Blue */
+.btn-signal {
+  background-color: var(--accent-signal);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  transition: background-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+}
+
+.btn-signal:hover {
+  background-color: var(--accent-signal-hover);
+  box-shadow: 0 8px 28px rgba(47, 107, 255, 0.28);
+}
+
+.btn-signal:active {
+  transform: translateY(1px);
+}
+
+.btn-ghost {
+  background-color: transparent;
+  color: var(--ink-sand);
+  border: 1px solid var(--hairline-strong);
+  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+}
+
+.btn-ghost:hover {
+  background-color: rgba(217, 203, 179, 0.07);
+  color: var(--ink-primary);
+  border-color: rgba(217, 203, 179, 0.42);
+}
+
+/* 3D Flashcard flip */
+.perspective-1000 {
+  perspective: 1000px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+/* Scrollbar polish */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #111317;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(217, 203, 179, 0.18);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(217, 203, 179, 0.34);
+}
+
+/* Reduced motion compliance */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
