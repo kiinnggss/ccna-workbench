@@ -3,19 +3,21 @@
 @tailwind utilities;
 
 :root {
-  --bg-canvas: #111317;
-  --bg-surface: #161920;
-  --bg-elevated: #1c2028;
-  --ink-primary: #f2ece1;
-  --ink-sand: #d9cbb3;
-  --ink-muted: #9a8f7d;
-  --hairline: rgba(217, 203, 179, 0.13);
-  --hairline-strong: rgba(217, 203, 179, 0.26);
-  --accent-signal: #2f6bff;
-  --accent-signal-hover: #477dff;
-  --status-ok: #38b778;
-  --status-warn: #d89b3c;
-  --status-err: #e05a5a;
+  --bg-canvas: #0b0f14;
+  --bg-surface: #121821;
+  --bg-elevated: #18212e;
+  --ink-primary: #edf2f7;
+  --ink-secondary: #cbd5e1;
+  --ink-muted: #9fb0c3;
+  --hairline: rgba(148, 163, 184, 0.18);
+  --hairline-strong: rgba(148, 163, 184, 0.34);
+  --accent-signal: #2563eb;
+  --accent-signal-hover: #1d4ed8;
+  --focus-ring: #38bdf8;
+  --status-up: #22c55e;
+  --status-warn: #f59e0b;
+  --status-down: #ef4444;
+  --status-info: #38bdf8;
 }
 
 @layer base {
@@ -32,26 +34,21 @@
     background-color: var(--bg-canvas);
     overflow-x: hidden;
   }
+
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
 }
 
-/* Subtle inline SVG film grain overlay */
-.film-grain {
-  pointer-events: none;
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  opacity: 0.032;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
-/* Volumetric top light shaft */
+/* Restrained technical rack backdrop + subtle directional light */
 .hero-shaft {
   background:
-    radial-gradient(62% 48% at 50% -8%, rgba(47, 107, 255, 0.17), transparent 70%),
-    radial-gradient(40% 35% at 84% 12%, rgba(217, 203, 179, 0.07), transparent 72%);
+    radial-gradient(56% 44% at 50% -6%, rgba(37, 99, 235, 0.2), transparent 72%),
+    radial-gradient(36% 32% at 86% 10%, rgba(56, 189, 248, 0.08), transparent 70%);
 }
 
-/* 1px hairline technical grid */
+/* 1px hairline technical panels */
 .hairline-panel {
   background-color: var(--bg-surface);
   border: 1px solid var(--hairline);
@@ -62,12 +59,12 @@
   border: 1px solid var(--hairline-strong);
 }
 
-/* Cursor-spotlight dark card */
+/* Pointer-tracked spotlight card for desktop only */
 .spotlight-card {
   position: relative;
   background-color: var(--bg-surface);
   border: 1px solid var(--hairline);
-  transition: border-color 200ms ease, transform 220ms ease;
+  transition: border-color 180ms ease, transform 200ms ease;
 }
 
 .spotlight-card::before {
@@ -77,10 +74,10 @@
   border-radius: inherit;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 220ms ease;
+  transition: opacity 200ms ease;
   background: radial-gradient(
-    260px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
-    rgba(217, 203, 179, 0.14),
+    240px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+    rgba(56, 189, 248, 0.14),
     transparent 65%
   );
 }
@@ -94,17 +91,17 @@
   }
 }
 
-/* Primary CTA strictly reserved for Electric Blue */
+/* Primary CTA: WCAG AA >= 5.1:1 white on #2563EB */
 .btn-signal {
   background-color: var(--accent-signal);
   color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  transition: background-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  transition: background-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
 }
 
 .btn-signal:hover {
   background-color: var(--accent-signal-hover);
-  box-shadow: 0 8px 28px rgba(47, 107, 255, 0.28);
+  box-shadow: 0 8px 24px rgba(37, 99, 235, 0.32);
 }
 
 .btn-signal:active {
@@ -112,16 +109,16 @@
 }
 
 .btn-ghost {
-  background-color: transparent;
-  color: var(--ink-sand);
+  background-color: rgba(18, 24, 33, 0.7);
+  color: var(--ink-secondary);
   border: 1px solid var(--hairline-strong);
-  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
 }
 
 .btn-ghost:hover {
-  background-color: rgba(217, 203, 179, 0.07);
+  background-color: rgba(56, 189, 248, 0.08);
   color: var(--ink-primary);
-  border-color: rgba(217, 203, 179, 0.42);
+  border-color: rgba(56, 189, 248, 0.45);
 }
 
 /* 3D Flashcard flip */
@@ -141,23 +138,23 @@
   transform: rotateY(180deg);
 }
 
-/* Scrollbar polish */
+/* Scrollbar styling */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #111317;
+  background: #0b0f14;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(217, 203, 179, 0.18);
+  background: rgba(148, 163, 184, 0.24);
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(217, 203, 179, 0.34);
+  background: rgba(148, 163, 184, 0.42);
 }
 
 /* Reduced motion compliance */

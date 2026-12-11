@@ -145,14 +145,15 @@ export function LabWorkbench({ initialDomain, completedTaskIds, onTasksCompleted
       {/* Lab Selector Strip */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="font-mono text-xs uppercase tracking-widest text-[#9A8F7D]">
+          <div className="font-mono text-xs uppercase tracking-widest text-[#9FB0C3]">
             Multi-Device Cisco IOS Simulator
           </div>
-          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#F2ECE1] mt-1">
+          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#EDF2F7] mt-1">
             {activeLab.title}
           </h1>
+          <p className="text-sm text-[#CBD5E1] mt-1.5 max-w-[64ch] leading-relaxed">{activeLab.summary}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={handleAutoSolve}
@@ -183,11 +184,11 @@ export function LabWorkbench({ initialDomain, completedTaskIds, onTasksCompleted
               onClick={() => switchLab(lab)}
               className={`shrink-0 px-3.5 py-2 rounded-lg border text-left transition-colors ${
                 active
-                  ? 'bg-[#1C2028] border-[rgba(217,203,179,0.38)] text-[#F2ECE1]'
-                  : 'bg-[#161920]/70 border-[rgba(217,203,179,0.1)] text-[#9A8F7D] hover:text-[#F2ECE1]'
+                  ? 'bg-[#18212E] border-[#38BDF8] text-[#EDF2F7]'
+                  : 'bg-[#121821] border-[rgba(148,163,184,0.18)] text-[#CBD5E1] hover:text-[#EDF2F7]'
               }`}
             >
-              <div className="font-mono text-[10px] uppercase text-[#D9CBB3]">
+              <div className="font-mono text-[10px] uppercase text-[#BAE6FD]">
                 Lab 0{idx + 1} · {lab.difficulty}
               </div>
               <div className="text-xs font-medium mt-0.5">{lab.title.replace(/^Lab \d+:\s*/, '')}</div>
@@ -202,24 +203,28 @@ export function LabWorkbench({ initialDomain, completedTaskIds, onTasksCompleted
         <div className="lg:col-span-5 space-y-5">
           {/* Interactive Topology Canvas */}
           <div className="hairline-panel rounded-xl p-4">
-            <div className="flex items-center justify-between mb-3">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-[#D9CBB3]">
-                Interactive Topology · Click Device to Switch Console
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-[#BAE6FD]">
+                Topology · Click Device for Console
               </span>
-              <span className="font-mono text-[11px] text-[#9A8F7D]">
-                Active: {activeDevice?.config.hostname}
-              </span>
+              <div className="flex items-center gap-3 font-mono text-[10px] text-[#9FB0C3]">
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-[#22C55E]" /> UP
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-[#F59E0B]" /> ADMIN-DOWN
+                </span>
+              </div>
             </div>
 
-            <div className="relative w-full h-64 rounded-lg bg-[#0C0E12] border border-[rgba(217,203,179,0.1)] overflow-hidden">
-              {/* Background grid */}
+            <div className="relative w-full h-64 rounded-lg bg-[#070A0E] border border-[rgba(148,163,184,0.18)] overflow-hidden">
               <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
                 {activeLab.links.map((link) => {
                   const fromNode = activeLab.nodes.find((n) => n.id === link.from);
                   const toNode = activeLab.nodes.find((n) => n.id === link.to);
                   if (!fromNode || !toNode) return null;
                   const strokeColor =
-                    link.kind === 'trunk' ? '#2F6BFF' : link.kind === 'fiber' ? '#D9CBB3' : 'rgba(217,203,179,0.35)';
+                    link.kind === 'trunk' ? '#38BDF8' : link.kind === 'fiber' ? '#22C55E' : 'rgba(148,163,184,0.45)';
                   return (
                     <g key={link.id}>
                       <line
@@ -228,7 +233,7 @@ export function LabWorkbench({ initialDomain, completedTaskIds, onTasksCompleted
                         x2={toNode.x}
                         y2={toNode.y}
                         stroke={strokeColor}
-                        strokeWidth={link.kind === 'trunk' ? '0.9' : '0.6'}
+                        strokeWidth={link.kind === 'trunk' ? '0.95' : '0.65'}
                         strokeDasharray={link.kind === 'trunk' ? '2 1.2' : undefined}
                       />
                     </g>
@@ -236,7 +241,6 @@ export function LabWorkbench({ initialDomain, completedTaskIds, onTasksCompleted
                 })}
               </svg>
 
-              {/* Link labels */}
               {activeLab.links.map((link) => {
                 const fromNode = activeLab.nodes.find((n) => n.id === link.from);
                 const toNode = activeLab.nodes.find((n) => n.id === link.to);
@@ -245,14 +249,13 @@ export function LabWorkbench({ initialDomain, completedTaskIds, onTasksCompleted
                   <div
                     key={`${link.id}-lbl`}
                     style={{ left: `${(fromNode.x + toNode.x) / 2}%`, top: `${(fromNode.y + toNode.y) / 2}%` }}
-                    className="absolute -translate-x-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded bg-[#111317]/90 border border-[rgba(217,203,179,0.14)] font-mono text-[9px] text-[#9A8F7D] pointer-events-none whitespace-nowrap"
+                    className="absolute -translate-x-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded bg-[#0B0F14]/95 border border-[rgba(148,163,184,0.24)] font-mono text-[10px] text-[#CBD5E1] pointer-events-none whitespace-nowrap"
                   >
                     {link.label}
                   </div>
                 );
               })}
 
-              {/* Device Nodes */}
               {activeLab.nodes.map((node) => {
                 const devState = devices[node.id];
                 const isSelected = node.id === activeDeviceId;
@@ -274,32 +277,33 @@ export function LabWorkbench({ initialDomain, completedTaskIds, onTasksCompleted
                     style={{ left: `${node.x}%`, top: `${node.y}%` }}
                     className={`absolute -translate-x-1/2 -translate-y-1/2 px-3 py-2 rounded-lg border text-left transition-all ${
                       isSelected
-                        ? 'bg-[#1C2028] border-[#2F6BFF] shadow-[0_0_20px_rgba(47,107,255,0.28)]'
+                        ? 'bg-[#18212E] border-[#38BDF8] shadow-[0_0_20px_rgba(56,189,248,0.28)]'
                         : node.configurable
-                          ? 'bg-[#161920] border-[rgba(217,203,179,0.25)] hover:border-[#D9CBB3]'
-                          : 'bg-[#111317]/90 border-[rgba(217,203,179,0.12)] cursor-default opacity-80'
+                          ? 'bg-[#121821] border-[rgba(148,163,184,0.34)] hover:border-[#38BDF8]'
+                          : 'bg-[#0B0F14]/95 border-[rgba(148,163,184,0.2)] cursor-default'
                     }`}
                   >
                     <div className="flex items-center gap-1.5">
                       {node.role === 'router' ? (
-                        <Server className="w-3.5 h-3.5 text-[#D9CBB3]" />
+                        <Server className="w-3.5 h-3.5 text-[#38BDF8]" />
                       ) : node.role === 'switch' ? (
-                        <Shield className="w-3.5 h-3.5 text-[#D9CBB3]" />
+                        <Shield className="w-3.5 h-3.5 text-[#38BDF8]" />
                       ) : (
-                        <Terminal className="w-3.5 h-3.5 text-[#9A8F7D]" />
+                        <Terminal className="w-3.5 h-3.5 text-[#9FB0C3]" />
                       )}
-                      <span className="font-mono text-xs font-semibold text-[#F2ECE1]">
+                      <span className="font-mono text-xs font-semibold text-[#EDF2F7]">
                         {devState ? devState.config.hostname : node.label}
                       </span>
                       {node.configurable && (
                         <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            upCount > 0 ? 'bg-[#38B778]' : 'bg-[#D89B3C]'
+                          aria-label={upCount > 0 ? 'Interfaces up' : 'Interfaces administratively down'}
+                          className={`w-2 h-2 rounded-full ${
+                            upCount > 0 ? 'bg-[#22C55E]' : 'bg-[#F59E0B]'
                           }`}
                         />
                       )}
                     </div>
-                    <div className="font-mono text-[9px] text-[#9A8F7D] mt-0.5 whitespace-nowrap">
+                    <div className="font-mono text-[10px] text-[#9FB0C3] mt-0.5 whitespace-nowrap">
                       {node.subtitle}
                     </div>
                   </button>
@@ -310,11 +314,11 @@ export function LabWorkbench({ initialDomain, completedTaskIds, onTasksCompleted
 
           {/* Auto-Graded Task Checklist */}
           <div className="hairline-panel rounded-xl p-5 space-y-3">
-            <div className="flex items-center justify-between border-b border-[rgba(217,203,179,0.1)] pb-3">
-              <span className="font-display font-semibold text-sm text-[#F2ECE1]">
+            <div className="flex items-center justify-between border-b border-[rgba(148,163,184,0.16)] pb-3">
+              <span className="font-display font-semibold text-sm text-[#EDF2F7]">
                 Auto-Graded Objectives
               </span>
-              <span className="font-mono text-xs text-[#D9CBB3]">
+              <span className="font-mono text-xs text-[#BAE6FD]">
                 {labCompletedCount}/{activeLab.tasks.length} Verified
               </span>
             </div>
@@ -328,33 +332,34 @@ export function LabWorkbench({ initialDomain, completedTaskIds, onTasksCompleted
                     key={task.id}
                     className={`rounded-lg p-3.5 border transition-colors ${
                       done
-                        ? 'bg-[#38B778]/10 border-[#38B778]/35'
-                        : 'bg-[#111317] border-[rgba(217,203,179,0.1)]'
+                        ? 'bg-[#052E16]/55 border-[#22C55E]/45'
+                        : 'bg-[#0B0F14] border-[rgba(148,163,184,0.16)]'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-start gap-2.5">
                         {done ? (
-                          <CheckCircle2 className="w-4 h-4 text-[#38B778] shrink-0 mt-0.5" />
+                          <CheckCircle2 className="w-4 h-4 text-[#22C55E] shrink-0 mt-0.5" />
                         ) : (
-                          <Circle className="w-4 h-4 text-[#9A8F7D] shrink-0 mt-0.5" />
+                          <Circle className="w-4 h-4 text-[#9FB0C3] shrink-0 mt-0.5" />
                         )}
                         <div>
-                          <div className="text-xs font-semibold text-[#F2ECE1]">{task.title}</div>
-                          <p className="text-xs text-[#9A8F7D] mt-0.5 leading-relaxed">{task.instruction}</p>
+                          <div className="text-xs font-semibold text-[#EDF2F7]">{task.title}</div>
+                          <p className="text-xs text-[#CBD5E1] mt-0.5 leading-relaxed">{task.instruction}</p>
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => setShowHintId(hintOpen ? null : task.id)}
-                        className="text-[#9A8F7D] hover:text-[#D9CBB3] shrink-0"
+                        className="text-[#9FB0C3] hover:text-[#38BDF8] shrink-0 rounded"
+                        aria-label={`Toggle CLI hint for ${task.title}`}
                         title="Toggle CLI hint"
                       >
                         <HelpCircle className="w-4 h-4" />
                       </button>
                     </div>
                     {hintOpen && (
-                      <div className="mt-2.5 ml-6 font-mono text-[11px] px-2.5 py-1.5 rounded bg-[#0C0E12] border border-[rgba(217,203,179,0.14)] text-[#D9CBB3]">
+                      <div className="mt-2.5 ml-6 font-mono text-[11px] px-2.5 py-1.5 rounded bg-[#070A0E] border border-[rgba(148,163,184,0.22)] text-[#BAE6FD]">
                         {task.hint}
                       </div>
                     )}
@@ -368,7 +373,7 @@ export function LabWorkbench({ initialDomain, completedTaskIds, onTasksCompleted
         {/* Right: Cisco IOS CLI Console */}
         <div className="lg:col-span-7 hairline-panel rounded-xl flex flex-col overflow-hidden min-h-[540px]">
           {/* Console Header & Device Tabs */}
-          <div className="px-4 py-3 bg-[#161920] border-b border-[rgba(217,203,179,0.12)] flex flex-wrap items-center justify-between gap-3">
+          <div className="px-4 py-3 bg-[#121821] border-b border-[rgba(148,163,184,0.18)] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               {Object.values(devices).map((dev) => {
                 const selected = dev.id === activeDeviceId;
@@ -382,8 +387,8 @@ export function LabWorkbench({ initialDomain, completedTaskIds, onTasksCompleted
                     }}
                     className={`px-3 py-1 rounded font-mono text-xs border transition-colors ${
                       selected
-                        ? 'bg-[#2F6BFF]/20 border-[#2F6BFF] text-[#F2ECE1]'
-                        : 'bg-[#111317] border-[rgba(217,203,179,0.14)] text-[#9A8F7D] hover:text-[#F2ECE1]'
+                        ? 'bg-[#2563EB] border-[#38BDF8] text-white font-medium'
+                        : 'bg-[#0B0F14] border-[rgba(148,163,184,0.22)] text-[#CBD5E1] hover:text-[#EDF2F7]'
                     }`}
                   >
                     {dev.config.hostname}
@@ -391,7 +396,7 @@ export function LabWorkbench({ initialDomain, completedTaskIds, onTasksCompleted
                 );
               })}
             </div>
-            <span className="font-mono text-[11px] text-[#9A8F7D]">
+            <span className="font-mono text-[11px] text-[#9FB0C3]">
               Tab: autocomplete · ? : help · ↑↓ : history
             </span>
           </div>
@@ -399,21 +404,21 @@ export function LabWorkbench({ initialDomain, completedTaskIds, onTasksCompleted
           {/* Terminal Scrollback */}
           <div
             onClick={() => inputRef.current?.focus()}
-            className="flex-1 bg-[#0C0E12] p-4 font-mono text-xs leading-relaxed overflow-y-auto max-h-[460px] cursor-text space-y-2"
+            className="flex-1 bg-[#070A0E] p-4 font-mono text-xs leading-relaxed overflow-y-auto max-h-[460px] cursor-text space-y-2"
           >
-            <div className="text-[#9A8F7D]">
-              Cisco IOS XE Virtual Console ({activeDevice?.config.hostname}) — Type <span className="text-[#D9CBB3]">enable</span> or <span className="text-[#D9CBB3]">?</span> to begin.
+            <div className="text-[#9FB0C3]">
+              Cisco IOS XE Virtual Console ({activeDevice?.config.hostname}) — Type <span className="text-[#BAE6FD]">enable</span> or <span className="text-[#BAE6FD]">?</span> to begin.
             </div>
             {activeDevice?.transcript.map((entry, idx) => (
               <div key={idx} className="space-y-0.5">
                 <div>
-                  <span className="text-[#D9CBB3]">{entry.prompt}</span>{' '}
-                  <span className="text-[#F2ECE1]">{entry.command}</span>
+                  <span className="text-[#38BDF8]">{entry.prompt}</span>{' '}
+                  <span className="text-[#EDF2F7]">{entry.command}</span>
                 </div>
                 {entry.output && (
                   <pre
                     className={`whitespace-pre-wrap font-mono text-xs ${
-                      entry.isError ? 'text-[#E05A5A]' : 'text-[#9A8F7D]'
+                      entry.isError ? 'text-[#FCA5A5]' : 'text-[#CBD5E1]'
                     }`}
                   >
                     {entry.output}
@@ -424,21 +429,22 @@ export function LabWorkbench({ initialDomain, completedTaskIds, onTasksCompleted
             <div ref={terminalEndRef} />
           </div>
 
-          {/* Command Input Prompt */}
-          <div className="px-4 py-3 bg-[#111317] border-t border-[rgba(217,203,179,0.14)] flex items-center gap-2 font-mono text-xs">
-            <span className="text-[#2F6BFF] font-semibold shrink-0">
+          {/* Command Input Prompt with visible focus-within ring */}
+          <div className="px-4 py-3 bg-[#0B0F14] border-t border-[rgba(148,163,184,0.2)] flex items-center gap-2 font-mono text-xs focus-within:ring-2 focus-within:ring-[#38BDF8] focus-within:ring-inset">
+            <span className="text-[#38BDF8] font-semibold shrink-0">
               {activeDevice ? getCliPrompt(activeDevice) : 'Router>'}
             </span>
             <input
               ref={inputRef}
               type="text"
+              aria-label="Cisco IOS CLI command input"
               value={commandInput}
               onChange={(e) => setCommandInput(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder="Enter Cisco IOS command..."
               autoComplete="off"
               spellCheck={false}
-              className="flex-1 bg-transparent text-[#F2ECE1] placeholder:text-[#9A8F7D]/50 focus:outline-none"
+              className="flex-1 bg-transparent text-[#EDF2F7] placeholder:text-[#9FB0C3] focus:outline-none"
             />
           </div>
         </div>

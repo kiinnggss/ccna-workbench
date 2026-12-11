@@ -46,30 +46,30 @@ export function Navbar({ activeView, onChangeView, totalXp }: NavbarProps) {
     <header
       className={`sticky top-0 z-30 transition-all duration-200 ${
         scrolled
-          ? 'bg-[#111317]/88 backdrop-blur-md border-b border-[rgba(217,203,179,0.14)] py-2.5'
-          : 'bg-[#111317]/60 backdrop-blur-sm border-b border-[rgba(217,203,179,0.08)] py-4'
+          ? 'bg-[#0B0F14]/92 backdrop-blur-md border-b border-[rgba(148,163,184,0.22)] py-2.5'
+          : 'bg-[#0B0F14]/75 backdrop-blur-sm border-b border-[rgba(148,163,184,0.12)] py-3.5'
       }`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-4">
         <button
           type="button"
           onClick={() => onChangeView('overview')}
-          className="flex items-center gap-3 text-left group"
+          className="flex items-center gap-3 text-left group rounded-lg"
         >
-          <span className="w-8 h-8 rounded-lg bg-[#161920] border border-[rgba(217,203,179,0.22)] flex items-center justify-center font-mono text-xs font-semibold text-[#D9CBB3] group-hover:border-[#2F6BFF] transition-colors">
-            CC
+          <span className="w-8 h-8 rounded-lg bg-[#121821] border border-[rgba(148,163,184,0.3)] flex items-center justify-center font-mono text-xs font-semibold text-[#38BDF8] group-hover:border-[#38BDF8] transition-colors">
+            IOS
           </span>
           <div>
-            <div className="font-display font-semibold tracking-tight text-sm sm:text-base text-[#F2ECE1] leading-none">
+            <div className="font-display font-semibold tracking-tight text-sm sm:text-base text-[#EDF2F7] leading-none">
               CCNA Workbench
             </div>
-            <div className="font-mono text-[10px] tracking-wider uppercase text-[#9A8F7D] mt-0.5">
+            <div className="font-mono text-[10px] tracking-wider uppercase text-[#9FB0C3] mt-0.5">
               200-301 v1.1 · Offline PWA
             </div>
           </div>
         </button>
 
-        <nav className="hidden md:flex items-center gap-1 bg-[#161920] border border-[rgba(217,203,179,0.12)] rounded-full p-1">
+        <nav aria-label="Primary workspace" className="hidden md:flex items-center gap-1 bg-[#121821] border border-[rgba(148,163,184,0.2)] rounded-full p-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeView === item.id;
@@ -77,11 +77,12 @@ export function Navbar({ activeView, onChangeView, totalXp }: NavbarProps) {
               <button
                 key={item.id}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() => onChangeView(item.id)}
                 className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors ${
                   active
-                    ? 'bg-[#D9CBB3] text-[#111317] font-semibold'
-                    : 'text-[#D9CBB3]/80 hover:text-[#F2ECE1] hover:bg-white/5'
+                    ? 'bg-[#EDF2F7] text-[#0B0F14] font-semibold'
+                    : 'text-[#CBD5E1] hover:text-[#EDF2F7] hover:bg-white/5'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -94,19 +95,23 @@ export function Navbar({ activeView, onChangeView, totalXp }: NavbarProps) {
         <div className="flex items-center gap-2.5">
           <span
             title={online ? 'Online — PWA cached for offline use' : 'Offline mode active'}
-            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[rgba(217,203,179,0.14)] bg-[#161920] font-mono text-[11px] text-[#9A8F7D]"
+            className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-mono text-[11px] ${
+              online
+                ? 'border-[#22C55E]/35 bg-[#052E16]/50 text-[#86EFAC]'
+                : 'border-[#F59E0B]/40 bg-[#451A03]/50 text-[#FDE68A]'
+            }`}
           >
-            {online ? <Wifi className="w-3 h-3 text-[#38B778]" /> : <WifiOff className="w-3 h-3 text-[#D89B3C]" />}
+            {online ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
             {online ? 'PWA Ready' : 'Offline'}
           </span>
-          <div className="px-3 py-1 rounded-full border border-[rgba(217,203,179,0.2)] bg-[#161920] font-mono text-xs text-[#D9CBB3]">
+          <div className="px-3 py-1 rounded-full border border-[rgba(148,163,184,0.28)] bg-[#121821] font-mono text-xs text-[#EDF2F7]">
             {totalXp} XP
           </div>
         </div>
       </div>
 
       {/* Mobile navigation strip */}
-      <nav className="md:hidden mt-3 px-4 flex items-center gap-1.5 overflow-x-auto pb-1">
+      <nav aria-label="Mobile workspace" className="md:hidden mt-3 px-4 flex items-center gap-1.5 overflow-x-auto pb-1">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = activeView === item.id;
@@ -114,11 +119,12 @@ export function Navbar({ activeView, onChangeView, totalXp }: NavbarProps) {
             <button
               key={item.id}
               type="button"
+              aria-current={active ? 'page' : undefined}
               onClick={() => onChangeView(item.id)}
               className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
                 active
-                  ? 'bg-[#D9CBB3] text-[#111317] border-[#D9CBB3] font-semibold'
-                  : 'bg-[#161920] text-[#D9CBB3]/80 border-[rgba(217,203,179,0.14)]'
+                  ? 'bg-[#EDF2F7] text-[#0B0F14] border-[#EDF2F7] font-semibold'
+                  : 'bg-[#121821] text-[#CBD5E1] border-[rgba(148,163,184,0.2)]'
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
@@ -131,7 +137,7 @@ export function Navbar({ activeView, onChangeView, totalXp }: NavbarProps) {
       {/* Hairline scroll progress */}
       <div className="absolute bottom-0 left-0 right-0 h-[1px] bg-transparent">
         <div
-          className="h-full bg-[#2F6BFF] transition-[width] duration-75"
+          className="h-full bg-[#38BDF8] transition-[width] duration-75"
           style={{ width: `${scrollPct}%` }}
         />
       </div>

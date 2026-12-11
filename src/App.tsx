@@ -84,8 +84,7 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#111317] text-[#F2ECE1]">
-      <div className="film-grain" aria-hidden="true" />
+    <div className="min-h-screen flex flex-col bg-[#0B0F14] text-[#EDF2F7] overflow-x-hidden">
       <Navbar activeView={activeView} onChangeView={(v) => handleNavigate(v)} totalXp={progress.totalXp} />
 
       <main className="flex-1">
@@ -119,8 +118,8 @@ export function App() {
         )}
       </main>
 
-      <footer className="border-t border-[rgba(217,203,179,0.1)] py-6 mt-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 font-mono text-[11px] text-[#9A8F7D]">
+      <footer className="border-t border-[rgba(148,163,184,0.16)] py-6 mt-12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 font-mono text-[11px] text-[#9FB0C3]">
           <span>CCNA Workbench · Cisco 200-301 v1.1 Exam Suite</span>
           <span>100% Client-Side Offline PWA · Zero Backend Required</span>
         </div>

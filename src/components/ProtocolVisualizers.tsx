@@ -38,7 +38,7 @@ const OSI_LAYERS = [
 ];
 
 const DORA_STEPS = [
-  { step: 'D', title: 'DHCP Discover', direction: 'Client → Broadcast (255.255.255.255)', l2: 'Dst MAC: FF:FF:FF:FF:FF:FF', l3: 'Src 0.0.0.0:68 → Dst 255.255.255.255:67', detail: 'Client has no IP yet and shouts across the local VLAN asking if any DHCP server is listening.' },
+  { step: 'D', title: 'DHCP Discover', direction: 'Client → Broadcast (255.255.255.255)', l2: 'Dst MAC: FF:FF:FF:FF:FF:FF', l3: 'Src 0.0.0.0:68 → Dst 255.255.255.255:67', detail: 'Client has no IP yet and broadcasts across the local VLAN asking if any DHCP server is listening.' },
   { step: 'O', title: 'DHCP Offer', direction: 'Server → Client (Unicast/Broadcast)', l2: 'Src MAC: Server → Client MAC', l3: 'Offered IP: 192.168.10.42/24 · GW: 192.168.10.1', detail: 'DHCP server reserves an available IP from the pool and sends a proposed lease with subnet mask, gateway, and DNS.' },
   { step: 'R', title: 'DHCP Request', direction: 'Client → Broadcast (255.255.255.255)', l2: 'Dst MAC: FF:FF:FF:FF:FF:FF', l3: 'Accepting 192.168.10.42 from Server 192.168.10.1', detail: 'Client broadcasts its acceptance so the chosen server finalizes the lease and any other DHCP servers release their offers.' },
   { step: 'A', title: 'DHCP Acknowledge', direction: 'Server → Client', l2: 'Src MAC: Server → Client MAC', l3: 'Lease Active (24h) · Bound in DHCP Snooping DB', detail: 'Server commits the binding and confirms the client may now configure its NIC with 192.168.10.42/24.' },
@@ -128,10 +128,10 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
       <div>
-        <div className="font-mono text-xs uppercase tracking-widest text-[#9A8F7D]">
+        <div className="font-mono text-xs uppercase tracking-widest text-[#9FB0C3]">
           Interactive Protocol Workbench
         </div>
-        <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#F2ECE1] mt-1">
+        <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#EDF2F7] mt-1">
           Visualizers & Math Trainers
         </h1>
       </div>
@@ -148,8 +148,8 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
               onClick={() => setTab(t.id)}
               className={`shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium border transition-colors ${
                 active
-                  ? 'bg-[#D9CBB3] text-[#111317] border-[#D9CBB3] font-semibold'
-                  : 'bg-[#161920] text-[#D9CBB3]/85 border-[rgba(217,203,179,0.14)] hover:border-[rgba(217,203,179,0.3)]'
+                  ? 'bg-[#EDF2F7] text-[#0B0F14] border-[#EDF2F7] font-semibold'
+                  : 'bg-[#121821] text-[#CBD5E1] border-[rgba(148,163,184,0.2)] hover:border-[#38BDF8]/50'
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
@@ -172,17 +172,17 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
                   onClick={() => setOsiLayer(layer.num)}
                   className={`w-full flex items-center justify-between px-4 py-3 rounded-lg border text-left transition-colors ${
                     selected
-                      ? 'bg-[#1C2028] border-[#2F6BFF] text-[#F2ECE1]'
-                      : 'bg-[#161920] border-[rgba(217,203,179,0.12)] text-[#D9CBB3]/85 hover:border-[rgba(217,203,179,0.28)]'
+                      ? 'bg-[#18212E] border-[#38BDF8] text-[#EDF2F7]'
+                      : 'bg-[#121821] border-[rgba(148,163,184,0.18)] text-[#CBD5E1] hover:border-[rgba(148,163,184,0.36)]'
                   }`}
                 >
                   <div className="flex items-center gap-3">
-                    <span className="font-mono text-xs px-2 py-0.5 rounded bg-[#111317] text-[#D9CBB3]">
+                    <span className="font-mono text-xs px-2 py-0.5 rounded bg-[#0B0F14] text-[#BAE6FD]">
                       L{layer.num}
                     </span>
                     <span className="font-display font-medium text-sm">{layer.name}</span>
                   </div>
-                  <span className="font-mono text-[11px] text-[#9A8F7D]">{layer.pdu}</span>
+                  <span className="font-mono text-[11px] text-[#9FB0C3]">{layer.pdu}</span>
                 </button>
               );
             })}
@@ -192,27 +192,27 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
               const active = OSI_LAYERS.find((l) => l.num === osiLayer)!;
               return (
                 <>
-                  <div className="flex items-center justify-between border-b border-[rgba(217,203,179,0.12)] pb-4">
+                  <div className="flex items-center justify-between border-b border-[rgba(148,163,184,0.18)] pb-4">
                     <div>
-                      <div className="font-mono text-xs text-[#2F6BFF]">Layer {active.num}</div>
-                      <h2 className="font-display text-2xl font-semibold text-[#F2ECE1]">{active.name} Layer</h2>
+                      <div className="font-mono text-xs text-[#38BDF8]">Layer {active.num}</div>
+                      <h2 className="font-display text-2xl font-semibold text-[#EDF2F7]">{active.name} Layer</h2>
                     </div>
-                    <span className="font-mono text-xs px-3 py-1 rounded bg-[#111317] border border-[rgba(217,203,179,0.16)] text-[#D9CBB3]">
+                    <span className="font-mono text-xs px-3 py-1 rounded bg-[#0B0F14] border border-[rgba(148,163,184,0.24)] text-[#BAE6FD]">
                       PDU: {active.pdu}
                     </span>
                   </div>
-                  <div className="rounded-lg bg-[#111317] border border-[rgba(217,203,179,0.12)] p-4">
-                    <div className="font-mono text-[11px] uppercase text-[#9A8F7D] mb-1">Plain-English Analogy</div>
-                    <p className="text-sm text-[#F2ECE1]">{active.analogy}</p>
+                  <div className="rounded-lg bg-[#0B0F14] border border-[rgba(148,163,184,0.18)] p-4">
+                    <div className="font-mono text-[11px] uppercase text-[#9FB0C3] mb-1">Plain-English Analogy</div>
+                    <p className="text-sm text-[#EDF2F7] max-w-[64ch] leading-relaxed">{active.analogy}</p>
                   </div>
                   <div className="grid sm:grid-cols-2 gap-4">
-                    <div className="p-4 rounded-lg bg-[#111317] border border-[rgba(217,203,179,0.1)]">
-                      <div className="font-mono text-[11px] uppercase text-[#9A8F7D]">Protocols & Standards</div>
-                      <div className="font-mono text-xs text-[#D9CBB3] mt-1.5">{active.protocols}</div>
+                    <div className="p-4 rounded-lg bg-[#0B0F14] border border-[rgba(148,163,184,0.16)]">
+                      <div className="font-mono text-[11px] uppercase text-[#9FB0C3]">Protocols & Standards</div>
+                      <div className="font-mono text-xs text-[#EDF2F7] mt-1.5">{active.protocols}</div>
                     </div>
-                    <div className="p-4 rounded-lg bg-[#111317] border border-[rgba(217,203,179,0.1)]">
-                      <div className="font-mono text-[11px] uppercase text-[#9A8F7D]">Hardware & Scope</div>
-                      <div className="font-mono text-xs text-[#D9CBB3] mt-1.5">{active.devices}</div>
+                    <div className="p-4 rounded-lg bg-[#0B0F14] border border-[rgba(148,163,184,0.16)]">
+                      <div className="font-mono text-[11px] uppercase text-[#9FB0C3]">Hardware & Scope</div>
+                      <div className="font-mono text-xs text-[#EDF2F7] mt-1.5">{active.devices}</div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 pt-2">
@@ -237,8 +237,8 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
         <div className="hairline-panel rounded-xl p-6 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h2 className="font-display text-xl font-semibold text-[#F2ECE1]">DHCPv4 DORA Handshake</h2>
-              <p className="text-sm text-[#9A8F7D] mt-1">
+              <h2 className="font-display text-xl font-semibold text-[#EDF2F7]">DHCPv4 DORA Handshake</h2>
+              <p className="text-sm text-[#CBD5E1] mt-1 max-w-[64ch]">
                 Step through how a host obtains an IPv4 lease from a DHCP server on UDP ports 68 and 67.
               </p>
             </div>
@@ -262,29 +262,29 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
                   onClick={() => setDoraIndex(idx)}
                   className={`p-4 rounded-xl border text-left transition-all ${
                     active
-                      ? 'bg-[#1C2028] border-[#2F6BFF]'
-                      : 'bg-[#111317] border-[rgba(217,203,179,0.12)] opacity-75 hover:opacity-100'
+                      ? 'bg-[#18212E] border-[#38BDF8]'
+                      : 'bg-[#0B0F14] border-[rgba(148,163,184,0.18)] hover:border-[rgba(148,163,184,0.36)]'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-2">
-                    <span className="font-display text-2xl font-bold text-[#D9CBB3]">{s.step}</span>
-                    <span className="font-mono text-[10px] text-[#9A8F7D]">Step {idx + 1}/4</span>
+                    <span className="font-display text-2xl font-bold text-[#38BDF8]">{s.step}</span>
+                    <span className="font-mono text-[11px] text-[#9FB0C3]">Step {idx + 1}/4</span>
                   </div>
-                  <div className="font-display font-semibold text-sm text-[#F2ECE1]">{s.title}</div>
-                  <div className="font-mono text-[11px] text-[#9A8F7D] mt-1">{s.direction}</div>
+                  <div className="font-display font-semibold text-sm text-[#EDF2F7]">{s.title}</div>
+                  <div className="font-mono text-[11px] text-[#CBD5E1] mt-1">{s.direction}</div>
                 </button>
               );
             })}
           </div>
 
-          <div className="rounded-xl bg-[#0C0E12] border border-[rgba(217,203,179,0.14)] p-5 space-y-3">
-            <div className="font-mono text-xs text-[#2F6BFF]">{DORA_STEPS[doraIndex].title}</div>
-            <p className="text-sm text-[#F2ECE1]">{DORA_STEPS[doraIndex].detail}</p>
+          <div className="rounded-xl bg-[#070A0E] border border-[rgba(148,163,184,0.2)] p-5 space-y-3">
+            <div className="font-mono text-xs text-[#38BDF8]">{DORA_STEPS[doraIndex].title}</div>
+            <p className="text-sm text-[#EDF2F7] max-w-[64ch] leading-relaxed">{DORA_STEPS[doraIndex].detail}</p>
             <div className="grid sm:grid-cols-2 gap-3 font-mono text-xs pt-2">
-              <div className="p-3 rounded bg-[#161920] border border-[rgba(217,203,179,0.1)] text-[#D9CBB3]">
+              <div className="p-3 rounded bg-[#121821] border border-[rgba(148,163,184,0.18)] text-[#EDF2F7]">
                 L2: {DORA_STEPS[doraIndex].l2}
               </div>
-              <div className="p-3 rounded bg-[#161920] border border-[rgba(217,203,179,0.1)] text-[#D9CBB3]">
+              <div className="p-3 rounded bg-[#121821] border border-[rgba(148,163,184,0.18)] text-[#EDF2F7]">
                 L3/L4: {DORA_STEPS[doraIndex].l3}
               </div>
             </div>
@@ -297,19 +297,20 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
         <div className="hairline-panel rounded-xl p-6 space-y-5">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
-              <h2 className="font-display text-xl font-semibold text-[#F2ECE1]">
+              <h2 className="font-display text-xl font-semibold text-[#EDF2F7]">
                 Longest Prefix Match (LPM) Routing Engine
               </h2>
-              <p className="text-sm text-[#9A8F7D] mt-1">
+              <p className="text-sm text-[#CBD5E1] mt-1 max-w-[64ch]">
                 Notice how a /26 OSPF route (AD 110) beats a /24 Static route (AD 1) for 10.1.5.42.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <input
                 type="text"
+                aria-label="Destination IPv4 address"
                 value={lpmIp}
                 onChange={(e) => setLpmIp(e.target.value)}
-                className="px-3 py-2 rounded-lg bg-[#0C0E12] border border-[rgba(217,203,179,0.24)] font-mono text-xs text-[#F2ECE1] w-40"
+                className="px-3 py-2 rounded-lg bg-[#070A0E] border border-[rgba(148,163,184,0.3)] font-mono text-xs text-[#EDF2F7] w-40"
                 placeholder="10.1.5.42"
               />
               {['10.1.5.42', '10.1.5.120', '192.168.10.5', '8.8.8.8'].map((preset) => (
@@ -327,13 +328,13 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
 
           {lpmResult ? (
             <div className="space-y-4">
-              <div className="font-mono text-xs text-[#9A8F7D]">
-                Destination Binary: <span className="text-[#D9CBB3]">{lpmResult.destinationBinary}</span>
+              <div className="font-mono text-xs text-[#9FB0C3]">
+                Destination Binary: <span className="text-[#BAE6FD]">{lpmResult.destinationBinary}</span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left font-mono text-xs border-collapse">
                   <thead>
-                    <tr className="border-b border-[rgba(217,203,179,0.14)] text-[#9A8F7D]">
+                    <tr className="border-b border-[rgba(148,163,184,0.2)] text-[#9FB0C3]">
                       <th className="py-2 pr-3">Code</th>
                       <th className="py-2 pr-3">Prefix</th>
                       <th className="py-2 pr-3">AD / Metric</th>
@@ -345,12 +346,12 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
                     {lpmResult.matches.map((m) => (
                       <tr
                         key={m.entry.id}
-                        className={`border-b border-[rgba(217,203,179,0.08)] ${
+                        className={`border-b border-[rgba(148,163,184,0.12)] ${
                           m.isWinner
-                            ? 'bg-[#2F6BFF]/15 text-[#F2ECE1]'
+                            ? 'bg-[#052E16]/60 text-[#86EFAC]'
                             : m.matched
-                              ? 'text-[#D9CBB3]'
-                              : 'text-[#9A8F7D]/60'
+                              ? 'text-[#EDF2F7]'
+                              : 'text-[#9FB0C3]'
                         }`}
                       >
                         <td className="py-2.5 pr-3 font-semibold">{m.entry.code}</td>
@@ -375,7 +376,7 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
               </div>
             </div>
           ) : (
-            <div className="font-mono text-xs text-[#E05A5A]">Enter a valid IPv4 address (e.g. 10.1.5.42).</div>
+            <div className="font-mono text-xs text-[#FCA5A5]">Enter a valid IPv4 address (e.g. 10.1.5.42).</div>
           )}
         </div>
       )}
@@ -384,21 +385,22 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
       {tab === 'acl' && (
         <div className="hairline-panel rounded-xl p-6 space-y-5">
           <div>
-            <h2 className="font-display text-xl font-semibold text-[#F2ECE1]">
+            <h2 className="font-display text-xl font-semibold text-[#EDF2F7]">
               Extended ACL 101 Top-Down Packet Evaluator
             </h2>
-            <p className="text-sm text-[#9A8F7D] mt-1">
+            <p className="text-sm text-[#CBD5E1] mt-1 max-w-[64ch]">
               Test how Cisco IOS evaluates packets against sequence numbers 10 through 50, plus the implicit deny any.
             </p>
           </div>
 
           <div className="grid sm:grid-cols-4 gap-3">
             <div>
-              <label className="block font-mono text-[11px] text-[#9A8F7D] mb-1">Protocol</label>
+              <label htmlFor="acl-proto" className="block font-mono text-[11px] text-[#CBD5E1] mb-1">Protocol</label>
               <select
+                id="acl-proto"
                 value={aclProto}
                 onChange={(e) => setAclProto(e.target.value as 'tcp' | 'udp' | 'icmp')}
-                className="w-full px-3 py-2 rounded-lg bg-[#0C0E12] border border-[rgba(217,203,179,0.2)] font-mono text-xs text-[#F2ECE1]"
+                className="w-full px-3 py-2 rounded-lg bg-[#070A0E] border border-[rgba(148,163,184,0.3)] font-mono text-xs text-[#EDF2F7]"
               >
                 <option value="tcp">TCP</option>
                 <option value="udp">UDP</option>
@@ -406,31 +408,34 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
               </select>
             </div>
             <div>
-              <label className="block font-mono text-[11px] text-[#9A8F7D] mb-1">Source IP</label>
+              <label htmlFor="acl-src" className="block font-mono text-[11px] text-[#CBD5E1] mb-1">Source IP</label>
               <input
+                id="acl-src"
                 type="text"
                 value={aclSrc}
                 onChange={(e) => setAclSrc(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-[#0C0E12] border border-[rgba(217,203,179,0.2)] font-mono text-xs text-[#F2ECE1]"
+                className="w-full px-3 py-2 rounded-lg bg-[#070A0E] border border-[rgba(148,163,184,0.3)] font-mono text-xs text-[#EDF2F7]"
               />
             </div>
             <div>
-              <label className="block font-mono text-[11px] text-[#9A8F7D] mb-1">Destination IP</label>
+              <label htmlFor="acl-dst" className="block font-mono text-[11px] text-[#CBD5E1] mb-1">Destination IP</label>
               <input
+                id="acl-dst"
                 type="text"
                 value={aclDst}
                 onChange={(e) => setAclDst(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-[#0C0E12] border border-[rgba(217,203,179,0.2)] font-mono text-xs text-[#F2ECE1]"
+                className="w-full px-3 py-2 rounded-lg bg-[#070A0E] border border-[rgba(148,163,184,0.3)] font-mono text-xs text-[#EDF2F7]"
               />
             </div>
             <div>
-              <label className="block font-mono text-[11px] text-[#9A8F7D] mb-1">Dest Port</label>
+              <label htmlFor="acl-port" className="block font-mono text-[11px] text-[#CBD5E1] mb-1">Dest Port</label>
               <input
+                id="acl-port"
                 type="text"
                 disabled={aclProto === 'icmp'}
                 value={aclProto === 'icmp' ? 'N/A' : aclPort}
                 onChange={(e) => setAclPort(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-[#0C0E12] border border-[rgba(217,203,179,0.2)] font-mono text-xs text-[#F2ECE1] disabled:opacity-50"
+                className="w-full px-3 py-2 rounded-lg bg-[#070A0E] border border-[rgba(148,163,184,0.3)] font-mono text-xs text-[#EDF2F7] disabled:opacity-60"
               />
             </div>
           </div>
@@ -438,13 +443,13 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
           {aclResult ? (
             <div className="space-y-3">
               <div
-                className={`px-4 py-3 rounded-lg border font-mono text-xs flex items-center justify-between ${
+                className={`px-4 py-3 rounded-lg border font-mono text-xs flex flex-wrap items-center justify-between gap-2 ${
                   aclResult.verdict === 'PERMIT'
-                    ? 'bg-[#38B778]/15 border-[#38B778]/40 text-[#6FE0A6]'
-                    : 'bg-[#E05A5A]/15 border-[#E05A5A]/40 text-[#F29B9B]'
+                    ? 'bg-[#052E16]/70 border-[#22C55E]/45 text-[#86EFAC]'
+                    : 'bg-[#450A0A]/70 border-[#EF4444]/45 text-[#FCA5A5]'
                 }`}
               >
-                <span>VERDICT: {aclResult.verdict}</span>
+                <span className="font-semibold">VERDICT: {aclResult.verdict}</span>
                 <span>
                   {aclResult.implicitDeny
                     ? 'Matched Implicit Deny Any (end of ACL)'
@@ -458,8 +463,8 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
                     key={s.rule.seq}
                     className={`p-3 rounded-lg border font-mono text-xs ${
                       s.matched
-                        ? 'bg-[#1C2028] border-[#2F6BFF] text-[#F2ECE1]'
-                        : 'bg-[#111317] border-[rgba(217,203,179,0.1)] text-[#9A8F7D]'
+                        ? 'bg-[#18212E] border-[#38BDF8] text-[#EDF2F7]'
+                        : 'bg-[#0B0F14] border-[rgba(148,163,184,0.16)] text-[#CBD5E1]'
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -468,14 +473,14 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
                         {s.rule.dstNetwork}/{s.rule.dstPrefix}
                         {s.rule.port ? ` eq ${s.rule.port}` : ''}
                       </span>
-                      <span className="text-[11px]">{s.reason}</span>
+                      <span className="text-[11px] text-[#9FB0C3]">{s.reason}</span>
                     </div>
                   </div>
                 ))}
               </div>
             </div>
           ) : (
-            <div className="font-mono text-xs text-[#E05A5A]">Enter valid IPv4 addresses.</div>
+            <div className="font-mono text-xs text-[#FCA5A5]">Enter valid IPv4 addresses.</div>
           )}
         </div>
       )}
@@ -485,13 +490,13 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
         <div className="hairline-panel rounded-xl p-6 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <div className="font-mono text-[11px] uppercase text-[#2F6BFF]">CCNA 200-301 v1.1 Focus</div>
-              <h2 className="font-display text-xl font-semibold text-[#F2ECE1]">
+              <div className="font-mono text-[11px] uppercase text-[#38BDF8]">CCNA 200-301 v1.1 Focus</div>
+              <h2 className="font-display text-xl font-semibold text-[#EDF2F7]">
                 Rapid PVST+ Root Election & Guard Simulator
               </h2>
             </div>
-            <div className="font-mono text-xs px-3 py-1.5 rounded bg-[#111317] border border-[rgba(217,203,179,0.18)] text-[#D9CBB3]">
-              Elected Root Bridge: <span className="text-[#F2ECE1] font-semibold">{stpResult.rootBridgeId}</span>
+            <div className="font-mono text-xs px-3 py-1.5 rounded bg-[#0B0F14] border border-[rgba(148,163,184,0.24)] text-[#CBD5E1]">
+              Elected Root Bridge: <span className="text-[#86EFAC] font-semibold">{stpResult.rootBridgeId}</span>
             </div>
           </div>
 
@@ -503,31 +508,32 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
                   key={sw.id}
                   className={`p-4 rounded-xl border ${
                     isRoot
-                      ? 'bg-[#1C2028] border-[#2F6BFF]'
-                      : 'bg-[#111317] border-[rgba(217,203,179,0.14)]'
+                      ? 'bg-[#18212E] border-[#38BDF8]'
+                      : 'bg-[#0B0F14] border-[rgba(148,163,184,0.18)]'
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="font-display font-semibold text-base text-[#F2ECE1]">{sw.id}</span>
+                    <span className="font-display font-semibold text-base text-[#EDF2F7]">{sw.id}</span>
                     {isRoot && (
-                      <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-[#2F6BFF]/20 text-[#9BB8FF]">
+                      <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-[#0C4A6E]/70 text-[#BAE6FD]">
                         ROOT BRIDGE
                       </span>
                     )}
                   </div>
-                  <div className="font-mono text-[11px] text-[#9A8F7D] mt-1">MAC: {sw.mac}</div>
-                  <div className="font-mono text-[11px] text-[#D9CBB3] mt-0.5">
+                  <div className="font-mono text-[11px] text-[#9FB0C3] mt-1">MAC: {sw.mac}</div>
+                  <div className="font-mono text-[11px] text-[#CBD5E1] mt-0.5">
                     Cost to Root: {stpResult.rootCosts[sw.id]}
                   </div>
-                  <label className="block font-mono text-[11px] text-[#9A8F7D] mt-3 mb-1">
+                  <label htmlFor={`prio-${sw.id}`} className="block font-mono text-[11px] text-[#9FB0C3] mt-3 mb-1">
                     Bridge Priority
                   </label>
                   <select
+                    id={`prio-${sw.id}`}
                     value={swPriorities[sw.id]}
                     onChange={(e) =>
                       setSwPriorities((prev) => ({ ...prev, [sw.id]: Number(e.target.value) }))
                     }
-                    className="w-full px-2.5 py-1.5 rounded bg-[#0C0E12] border border-[rgba(217,203,179,0.2)] font-mono text-xs text-[#F2ECE1]"
+                    className="w-full px-2.5 py-1.5 rounded bg-[#070A0E] border border-[rgba(148,163,184,0.28)] font-mono text-xs text-[#EDF2F7]"
                   >
                     {[4096, 8192, 16384, 24576, 32768, 40960].map((p) => (
                       <option key={p} value={p}>
@@ -545,17 +551,17 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
             {stpLinks.map((link) => {
               const roles = stpResult.linkRoles[link.id];
               return (
-                <div key={link.id} className="p-3.5 rounded-lg bg-[#0C0E12] border border-[rgba(217,203,179,0.12)] font-mono text-xs">
-                  <div className="text-[#9A8F7D] mb-1.5">Link {link.id} (Cost {link.cost})</div>
+                <div key={link.id} className="p-3.5 rounded-lg bg-[#070A0E] border border-[rgba(148,163,184,0.18)] font-mono text-xs">
+                  <div className="text-[#9FB0C3] mb-1.5">Link {link.id} (Cost {link.cost})</div>
                   <div className="flex justify-between">
-                    <span className="text-[#D9CBB3]">{link.a}:</span>
-                    <span className={roles.roleA.includes('Blocking') ? 'text-[#D89B3C]' : 'text-[#38B778]'}>
+                    <span className="text-[#CBD5E1]">{link.a}:</span>
+                    <span className={roles.roleA.includes('Blocking') ? 'text-[#FDE68A]' : 'text-[#86EFAC]'}>
                       {roles.roleA}
                     </span>
                   </div>
                   <div className="flex justify-between mt-1">
-                    <span className="text-[#D9CBB3]">{link.b}:</span>
-                    <span className={roles.roleB.includes('Blocking') ? 'text-[#D89B3C]' : 'text-[#38B778]'}>
+                    <span className="text-[#CBD5E1]">{link.b}:</span>
+                    <span className={roles.roleB.includes('Blocking') ? 'text-[#FDE68A]' : 'text-[#86EFAC]'}>
                       {roles.roleB}
                     </span>
                   </div>
@@ -565,8 +571,8 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
           </div>
 
           {/* v1.1 Guard Event Simulator */}
-          <div className="pt-2 border-t border-[rgba(217,203,179,0.1)] space-y-3">
-            <div className="font-mono text-xs text-[#D9CBB3]">Simulate v1.1 STP Guard Triggers</div>
+          <div className="pt-2 border-t border-[rgba(148,163,184,0.16)] space-y-3">
+            <div className="font-mono text-xs text-[#BAE6FD]">Simulate v1.1 STP Guard Triggers</div>
             <div className="flex flex-wrap gap-2">
               {[
                 { id: 'bpduguard', label: 'Rogue Switch on PortFast (BPDU Guard)' },
@@ -579,8 +585,8 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
                   onClick={() => setGuardSim(g.id as typeof guardSim)}
                   className={`px-3 py-1.5 rounded-lg font-mono text-xs border ${
                     guardSim === g.id
-                      ? 'bg-[#2F6BFF]/20 border-[#2F6BFF] text-[#F2ECE1]'
-                      : 'bg-[#111317] border-[rgba(217,203,179,0.16)] text-[#D9CBB3]'
+                      ? 'bg-[#2563EB] border-[#38BDF8] text-white'
+                      : 'bg-[#0B0F14] border-[rgba(148,163,184,0.24)] text-[#CBD5E1]'
                   }`}
                 >
                   {g.label}
@@ -588,7 +594,7 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
               ))}
             </div>
             {guardSim !== 'none' && (
-              <div className="p-4 rounded-lg bg-[#0C0E12] border border-[rgba(217,203,179,0.16)] font-mono text-xs text-[#EFE9DD]">
+              <div className="p-4 rounded-lg bg-[#451A03]/45 border border-[#F59E0B]/40 font-mono text-xs text-[#FEF3C7] leading-relaxed">
                 {guardSim === 'bpduguard' &&
                   '%SPANTREE-2-BLOCK_BPDUGUARD: Received BPDU on PortFast-enabled port Fa0/1. Putting Fa0/1 into err-disabled state (requires manual shut/no shut or errdisable recovery).'}
                 {guardSim === 'rootguard' &&
@@ -606,18 +612,20 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
         <div className="grid lg:grid-cols-12 gap-6">
           {/* Calculator */}
           <div className="lg:col-span-6 hairline-panel rounded-xl p-6 space-y-4">
-            <h2 className="font-display text-lg font-semibold text-[#F2ECE1]">IPv4 CIDR Subnet Calculator</h2>
+            <h2 className="font-display text-lg font-semibold text-[#EDF2F7]">IPv4 CIDR Subnet Calculator</h2>
             <div className="flex gap-3">
               <input
                 type="text"
+                aria-label="IPv4 address"
                 value={calcIp}
                 onChange={(e) => setCalcIp(e.target.value)}
-                className="flex-1 px-3 py-2 rounded-lg bg-[#0C0E12] border border-[rgba(217,203,179,0.2)] font-mono text-xs text-[#F2ECE1]"
+                className="flex-1 px-3 py-2 rounded-lg bg-[#070A0E] border border-[rgba(148,163,184,0.3)] font-mono text-xs text-[#EDF2F7]"
               />
               <select
+                aria-label="CIDR prefix length"
                 value={calcPrefix}
                 onChange={(e) => setCalcPrefix(Number(e.target.value))}
-                className="px-3 py-2 rounded-lg bg-[#0C0E12] border border-[rgba(217,203,179,0.2)] font-mono text-xs text-[#F2ECE1]"
+                className="px-3 py-2 rounded-lg bg-[#070A0E] border border-[rgba(148,163,184,0.3)] font-mono text-xs text-[#EDF2F7]"
               >
                 {Array.from({ length: 25 }, (_, i) => i + 8).map((p) => (
                   <option key={p} value={p}>
@@ -638,14 +646,14 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
                   ['Usable Hosts', calcInfo.usableHosts.toLocaleString()],
                   ['Scope', calcInfo.isPrivate ? `Class ${calcInfo.ipClass} · RFC 1918` : `Class ${calcInfo.ipClass} · Public`],
                 ].map(([label, val]) => (
-                  <div key={label} className="p-2.5 rounded bg-[#111317] border border-[rgba(217,203,179,0.1)]">
-                    <div className="text-[10px] text-[#9A8F7D]">{label}</div>
-                    <div className="text-[#F2ECE1] mt-0.5">{val}</div>
+                  <div key={label} className="p-2.5 rounded bg-[#0B0F14] border border-[rgba(148,163,184,0.16)]">
+                    <div className="text-[11px] text-[#9FB0C3]">{label}</div>
+                    <div className="text-[#EDF2F7] mt-0.5">{val}</div>
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="font-mono text-xs text-[#E05A5A]">Invalid IPv4 address.</div>
+              <div className="font-mono text-xs text-[#FCA5A5]">Invalid IPv4 address.</div>
             )}
           </div>
 
@@ -653,24 +661,25 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
           <div className="lg:col-span-6 hairline-panel rounded-xl p-6 flex flex-col justify-between space-y-5">
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="font-display text-lg font-semibold text-[#F2ECE1]">Exam Speed Drill</h2>
-                <span className="font-mono text-xs text-[#D9CBB3]">
+                <h2 className="font-display text-lg font-semibold text-[#EDF2F7]">Exam Speed Drill</h2>
+                <span className="font-mono text-xs text-[#BAE6FD]">
                   Solved: {subnetSolved} · Streak: {subnetStreak}
                 </span>
               </div>
-              <div className="p-4 rounded-lg bg-[#0C0E12] border border-[rgba(217,203,179,0.14)]">
-                <div className="font-mono text-sm text-[#F2ECE1]">{drill.prompt}</div>
+              <div className="p-4 rounded-lg bg-[#070A0E] border border-[rgba(148,163,184,0.2)]">
+                <div className="font-mono text-sm text-[#EDF2F7]">{drill.prompt}</div>
               </div>
               <div className="flex gap-2">
                 <input
                   type="text"
+                  aria-label="Subnetting drill answer"
                   value={drillInput}
                   onChange={(e) => setDrillInput(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleCheckDrill();
                   }}
                   placeholder="Type answer (e.g. 192.168.40.128)"
-                  className="flex-1 px-3 py-2 rounded-lg bg-[#0C0E12] border border-[rgba(217,203,179,0.2)] font-mono text-xs text-[#F2ECE1]"
+                  className="flex-1 px-3 py-2 rounded-lg bg-[#070A0E] border border-[rgba(148,163,184,0.3)] font-mono text-xs text-[#EDF2F7] placeholder:text-[#9FB0C3]"
                 />
                 <button
                   type="button"
@@ -684,8 +693,8 @@ export function ProtocolVisualizers({ subnetSolved, subnetStreak, onSubnetAnswer
                 <div
                   className={`p-3 rounded-lg border font-mono text-xs ${
                     drillFeedback === 'correct'
-                      ? 'bg-[#38B778]/15 border-[#38B778]/40 text-[#6FE0A6]'
-                      : 'bg-[#E05A5A]/15 border-[#E05A5A]/40 text-[#F29B9B]'
+                      ? 'bg-[#052E16]/70 border-[#22C55E]/45 text-[#86EFAC]'
+                      : 'bg-[#450A0A]/70 border-[#EF4444]/45 text-[#FCA5A5]'
                   }`}
                 >
                   {drillFeedback === 'correct'

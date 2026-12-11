@@ -4,30 +4,27 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: {
-          950: '#0C0E12',
-          900: '#111317',
-          850: '#161920',
-          800: '#1C2028',
-          700: '#252B36',
+        rack: {
+          950: '#070A0E',
+          900: '#0B0F14',
+          850: '#121821',
+          800: '#18212E',
+          700: '#243142',
         },
-        sand: {
-          50: '#F7F4EE',
-          100: '#EFE9DD',
-          200: '#D9CBB3',
-          300: '#BFB097',
-          400: '#9A8F7D',
-          500: '#776E60',
+        slateink: {
+          50: '#EDF2F7',
+          200: '#CBD5E1',
+          400: '#9FB0C3',
+          500: '#8395AA',
         },
         signal: {
-          DEFAULT: '#2F6BFF',
-          hover: '#477DFF',
-          dim: 'rgba(47, 107, 255, 0.14)',
+          DEFAULT: '#2563EB',
+          hover: '#1D4ED8',
+          cyan: '#38BDF8',
         },
       },
       fontFamily: {
         display: ['"Space Grotesk"', 'system-ui', '-apple-system', 'sans-serif'],
-        serif: ['"Cormorant Garamond"', 'Georgia', 'serif'],
         sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
