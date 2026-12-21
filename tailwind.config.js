@@ -4,28 +4,29 @@ export default {
   theme: {
     extend: {
       colors: {
-        rack: {
-          950: '#070A0E',
-          900: '#0B0F14',
-          850: '#121821',
-          800: '#18212E',
-          700: '#243142',
+        carbon: {
+          950: '#0B0B0D',
+          900: '#111113',
+          850: '#161619',
+          800: '#1C1C20',
+          750: '#232328',
+          700: '#2C2C33',
         },
-        slateink: {
-          50: '#EDF2F7',
-          200: '#CBD5E1',
-          400: '#9FB0C3',
-          500: '#8395AA',
+        chalk: {
+          50: '#F4F4F6',
+          200: '#D4D4D8',
+          400: '#9A9AA2',
+          500: '#7C7C85',
         },
-        signal: {
-          DEFAULT: '#2563EB',
-          hover: '#1D4ED8',
-          cyan: '#38BDF8',
+        cobalt: {
+          DEFAULT: '#246BFD',
+          hover: '#1B5CE6',
+          soft: 'rgba(36, 107, 253, 0.16)',
         },
       },
       fontFamily: {
-        display: ['"Space Grotesk"', 'system-ui', '-apple-system', 'sans-serif'],
-        sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+        display: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+        sans: ['"DM Sans"', 'system-ui', '-apple-system', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
     },

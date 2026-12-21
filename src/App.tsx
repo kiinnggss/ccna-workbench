@@ -6,19 +6,21 @@ import { LabWorkbench } from './components/LabWorkbench';
 import { ProtocolVisualizers } from './components/ProtocolVisualizers';
 import { ExamSimulator } from './components/ExamSimulator';
 import { loadProgress, saveProgress } from './store';
-import type { DomainId, ExamAttemptRecord, WorkbenchProgress, WorkspaceView } from './types';
+import type { DomainId, ExamAttemptRecord, VisualizerTab, WorkbenchProgress, WorkspaceView } from './types';
 
 export function App() {
   const [activeView, setActiveView] = useState<WorkspaceView>('overview');
   const [selectedDomain, setSelectedDomain] = useState<DomainId>('fundamentals');
+  const [selectedVisualizer, setSelectedVisualizer] = useState<VisualizerTab>('osi');
   const [progress, setProgress] = useState<WorkbenchProgress>(() => loadProgress());
 
   useEffect(() => {
     saveProgress(progress);
   }, [progress]);
 
-  const handleNavigate = (view: WorkspaceView, domainId?: DomainId) => {
+  const handleNavigate = (view: WorkspaceView, domainId?: DomainId, visualizerTab?: VisualizerTab) => {
     if (domainId) setSelectedDomain(domainId);
+    if (visualizerTab) setSelectedVisualizer(visualizerTab);
     setActiveView(view);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -84,7 +86,7 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#0B0F14] text-[#EDF2F7] overflow-x-hidden">
+    <div className="min-h-screen flex flex-col bg-[#111113] text-[#F4F4F6]">
       <Navbar activeView={activeView} onChangeView={(v) => handleNavigate(v)} totalXp={progress.totalXp} />
 
       <main className="flex-1">
@@ -108,6 +110,7 @@ export function App() {
         )}
         {activeView === 'visualizers' && (
           <ProtocolVisualizers
+            initialTab={selectedVisualizer}
             subnetSolved={progress.subnetSolved}
             subnetStreak={progress.subnetStreak}
             onSubnetAnswer={handleSubnetAnswer}
@@ -118,10 +121,10 @@ export function App() {
         )}
       </main>
 
-      <footer className="border-t border-[rgba(148,163,184,0.16)] py-6 mt-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 font-mono text-[11px] text-[#9FB0C3]">
-          <span>CCNA Workbench · Cisco 200-301 v1.1 Exam Suite</span>
-          <span>100% Client-Side Offline PWA · Zero Backend Required</span>
+      <footer className="border-t border-white/[0.07] py-6 mt-12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#9A9AA2]">
+          <span>CCNA Workbench · Cisco 200-301 v1.1</span>
+          <span>Offline-capable client PWA</span>
         </div>
       </footer>
     </div>
