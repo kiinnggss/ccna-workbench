@@ -1045,6 +1045,19 @@ export function executeIosCommand(
       next.currentVlan = null;
       return finish();
     }
+    if ((root === 'interface' || root === 'int') && args[1]) {
+      const ifaceName = expandInterfaceName(args.slice(1).join(''));
+      if (!next.config.interfaces[ifaceName]) {
+        next.config.interfaces[ifaceName] = createDefaultInterface(ifaceName);
+        if (ifaceName.includes('.')) {
+          next.config.interfaces[ifaceName].shutdown = false;
+        }
+      }
+      next.currentVlan = null;
+      next.currentInterface = ifaceName;
+      next.mode = ifaceName.includes('.') ? 'subif_config' : 'if_config';
+      return finish();
+    }
     if (root === 'vlan' && args[1] && /^\d+$/.test(args[1])) {
       const vid = Number(args[1]);
       if (!next.config.vlans[vid]) {

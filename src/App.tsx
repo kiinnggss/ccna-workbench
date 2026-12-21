@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Navbar } from './components/Navbar';
 import { OverviewHub } from './components/OverviewHub';
 import { CurriculumView } from './components/CurriculumView';
-import { LabWorkbench } from './components/LabWorkbench';
+import { PacketTracerStudio } from './components/PacketTracerStudio';
 import { ProtocolVisualizers } from './components/ProtocolVisualizers';
 import { ExamSimulator } from './components/ExamSimulator';
 import { loadProgress, saveProgress } from './store';
@@ -12,16 +12,34 @@ export function App() {
   const [activeView, setActiveView] = useState<WorkspaceView>('overview');
   const [selectedDomain, setSelectedDomain] = useState<DomainId>('fundamentals');
   const [selectedVisualizer, setSelectedVisualizer] = useState<VisualizerTab>('osi');
+  const [selectedPtLabId, setSelectedPtLabId] = useState<string | null>('pt-lab-star-topology');
+  const [returnLessonLabel, setReturnLessonLabel] = useState<string | null>(null);
   const [progress, setProgress] = useState<WorkbenchProgress>(() => loadProgress());
 
   useEffect(() => {
     saveProgress(progress);
   }, [progress]);
 
-  const handleNavigate = (view: WorkspaceView, domainId?: DomainId, visualizerTab?: VisualizerTab) => {
+  const handleNavigate = (
+    view: WorkspaceView,
+    domainId?: DomainId,
+    visualizerTab?: VisualizerTab,
+    ptLabId?: string,
+  ) => {
     if (domainId) setSelectedDomain(domainId);
     if (visualizerTab) setSelectedVisualizer(visualizerTab);
+    if (ptLabId) {
+      setSelectedPtLabId(ptLabId);
+      setReturnLessonLabel(null);
+    }
     setActiveView(view);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleLaunchPacketTracerFromLesson = (ptLabId: string, lessonLabel: string) => {
+    setSelectedPtLabId(ptLabId);
+    setReturnLessonLabel(lessonLabel);
+    setActiveView('lab');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -98,12 +116,21 @@ export function App() {
             progress={progress}
             onToggleLesson={handleToggleLesson}
             onToggleFlashcard={handleToggleFlashcard}
-            onOpenLabForDomain={(d) => handleNavigate('lab', d)}
+            onLaunchPacketTracerLab={handleLaunchPacketTracerFromLesson}
           />
         )}
         {activeView === 'lab' && (
-          <LabWorkbench
-            initialDomain={selectedDomain}
+          <PacketTracerStudio
+            initialLabId={selectedPtLabId}
+            returnLessonLabel={returnLessonLabel}
+            onReturnToLesson={
+              returnLessonLabel
+                ? () => {
+                    setActiveView('curriculum');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }
+                : undefined
+            }
             completedTaskIds={progress.completedLabTaskIds}
             onTasksCompleted={handleLabTasksCompleted}
           />
@@ -123,7 +150,7 @@ export function App() {
 
       <footer className="border-t border-white/[0.07] py-6 mt-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#9A9AA2]">
-          <span>CCNA Workbench · Cisco 200-301 v1.1</span>
+          <span>CCNA Workbench · Cisco 200-301 v1.1 Academy &amp; Packet Tracer Studio</span>
           <span>Offline-capable client PWA</span>
         </div>
       </footer>

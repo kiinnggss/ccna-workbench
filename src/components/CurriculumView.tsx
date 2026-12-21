@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle, Check, Copy, RotateCw, Terminal } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Check, CheckCircle2, Copy, Cpu, RotateCw, XCircle } from 'lucide-react';
 import { CURRICULUM_MODULES } from '../data/curriculum';
 import type { DomainId, WorkbenchProgress } from '../types';
 
@@ -9,7 +9,7 @@ interface CurriculumViewProps {
   progress: WorkbenchProgress;
   onToggleLesson: (lessonId: string) => void;
   onToggleFlashcard: (cardId: string) => void;
-  onOpenLabForDomain: (domainId: DomainId) => void;
+  onLaunchPacketTracerLab: (ptLabId: string, returnLabel: string) => void;
 }
 
 export function CurriculumView({
@@ -18,10 +18,11 @@ export function CurriculumView({
   progress,
   onToggleLesson,
   onToggleFlashcard,
-  onOpenLabForDomain,
+  onLaunchPacketTracerLab,
 }: CurriculumViewProps) {
   const [flippedIds, setFlippedIds] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [checkpointAnswers, setCheckpointAnswers] = useState<Record<string, number>>({});
 
   const activeModule = CURRICULUM_MODULES.find((m) => m.id === selectedDomain) ?? CURRICULUM_MODULES[0];
 
@@ -38,7 +39,7 @@ export function CurriculumView({
         <aside className="lg:col-span-3">
           <div className="lg:sticky lg:top-20 space-y-1">
             <div className="text-xs font-medium text-[#9A9AA2] px-3 pb-2">
-              200-301 v1.1 domains
+              CCNA 200-301 v1.1 Academy
             </div>
             {CURRICULUM_MODULES.map((mod) => {
               const active = mod.id === activeModule.id;
@@ -56,7 +57,9 @@ export function CurriculumView({
                 >
                   <div className="flex items-center justify-between text-[11px] tabular-data">
                     <span className="font-mono">{mod.code}</span>
-                    <span>{doneCount}/{mod.lessons.length}</span>
+                    <span>
+                      {doneCount}/{mod.lessons.length}
+                    </span>
                   </div>
                   <div className={`text-sm mt-0.5 ${active ? 'font-semibold text-[#F4F4F6]' : 'font-medium'}`}>
                     {mod.shortTitle}
@@ -67,37 +70,39 @@ export function CurriculumView({
           </div>
         </aside>
 
-        {/* Editorial Content Column */}
+        {/* Academic Interactive Course Column */}
         <div className="lg:col-span-9 space-y-10">
           {/* Module Header */}
           <div className="pb-6 border-b border-white/[0.09] flex flex-col sm:flex-row sm:items-end justify-between gap-5">
             <div className="space-y-2">
               <div className="text-xs text-[#9A9AA2] tabular-data">
                 Domain {activeModule.code} ·{' '}
-                {activeModule.examWeight > 0 ? `${activeModule.examWeight}% exam weight` : 'CLI prerequisite'}
+                {activeModule.examWeight > 0 ? `${activeModule.examWeight}% exam weight` : 'Hands-on prerequisite'}
               </div>
               <h1 className="section-title text-[#F4F4F6]">{activeModule.title}</h1>
               <p className="text-[15px] text-[#B4B4BC] max-w-[64ch] leading-relaxed">{activeModule.summary}</p>
             </div>
             <button
               type="button"
-              onClick={() => onOpenLabForDomain(activeModule.id)}
+              onClick={() =>
+                onLaunchPacketTracerLab(activeModule.lessons[0]?.ptLabId ?? 'sandbox', activeModule.shortTitle)
+              }
               className="cta-primary shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-[10px] text-xs font-semibold"
             >
-              <Terminal className="w-4 h-4" />
-              Open matching CLI lab
+              <Cpu className="w-4 h-4" />
+              Open in Packet Tracer
             </button>
           </div>
 
-          {/* Lessons — Separated by clean hairlines, zero nested card boxes */}
+          {/* Interactive Lessons */}
           <div className="divide-y divide-white/[0.08]">
             {activeModule.lessons.map((lesson, idx) => {
               const completed = progress.completedLessonIds.includes(lesson.id);
+              const pickedIdx = checkpointAnswers[lesson.id];
+              const cp = lesson.checkpoint;
+
               return (
-                <article
-                  key={lesson.id}
-                  className={`${idx === 0 ? 'pb-10' : 'py-10'} space-y-5`}
-                >
+                <article key={lesson.id} className={`${idx === 0 ? 'pb-10' : 'py-10'} space-y-5`}>
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="flex flex-wrap items-center gap-2.5">
                       <h2 className="font-display text-xl font-semibold text-[#F4F4F6]">{lesson.heading}</h2>
@@ -148,7 +153,11 @@ export function CurriculumView({
                           onClick={() => handleCopySnippet(lesson.id, lesson.cliSnippet!.lines)}
                           className="inline-flex items-center gap-1 text-xs text-[#9A9AA2] hover:text-[#F4F4F6]"
                         >
-                          {copiedId === lesson.id ? <Check className="w-3.5 h-3.5 text-[#30D158]" /> : <Copy className="w-3.5 h-3.5" />}
+                          {copiedId === lesson.id ? (
+                            <Check className="w-3.5 h-3.5 text-[#30D158]" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
                           {copiedId === lesson.id ? 'Copied' : 'Copy'}
                         </button>
                       </div>
@@ -167,6 +176,67 @@ export function CurriculumView({
                       </div>
                     </div>
                   )}
+
+                  {/* Inline Academic Mastery Checkpoint (Brilliant / zyBooks style) */}
+                  {cp && (
+                    <div className="studio-panel rounded-[14px] p-5 max-w-2xl space-y-3.5">
+                      <div className="text-xs font-semibold text-[#5B9BFF]">Check your understanding</div>
+                      <p className="text-sm font-medium text-[#F4F4F6] leading-snug">{cp.question}</p>
+                      <div className="space-y-1.5">
+                        {cp.options.map((opt, oIdx) => {
+                          const selected = pickedIdx === oIdx;
+                          const answered = pickedIdx !== undefined;
+                          const isRight = oIdx === cp.correctIndex;
+                          let cls = 'bg-[#141417] border-white/[0.08] text-[#D4D4D8] hover:border-white/[0.22]';
+                          if (answered && isRight) {
+                            cls = 'bg-[#30D158]/[0.12] border-[#30D158]/45 text-[#86EFAC]';
+                          } else if (answered && selected && !isRight) {
+                            cls = 'bg-[#FF453A]/[0.12] border-[#FF453A]/45 text-[#FCA5A5]';
+                          }
+                          return (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() => {
+                                setCheckpointAnswers((prev) => ({ ...prev, [lesson.id]: oIdx }));
+                                if (oIdx === cp.correctIndex && !completed) {
+                                  onToggleLesson(lesson.id);
+                                }
+                              }}
+                              className={`w-full text-left px-3.5 py-2.5 rounded-[9px] border text-xs transition-colors flex items-center justify-between gap-2 ${cls}`}
+                            >
+                              <span>{opt}</span>
+                              {answered && isRight && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+                              {answered && selected && !isRight && <XCircle className="w-3.5 h-3.5 shrink-0" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {pickedIdx !== undefined && (
+                        <p className="text-xs text-[#C8C8D0] pt-1 leading-relaxed">{cp.explanation}</p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Seamless Tap-to-Build Packet Tracer Infusion Card */}
+                  {lesson.ptLabId && (
+                    <div className="max-w-2xl rounded-[14px] bg-[#161619] border border-white/[0.11] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div>
+                        <div className="text-xs font-medium text-[#86EFAC]">Hands-on Packet Tracer Lab</div>
+                        <div className="text-sm font-semibold text-[#F4F4F6] mt-0.5">
+                          {lesson.ptLabAction ?? 'Build this topology in Cisco Packet Tracer'}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onLaunchPacketTracerLab(lesson.ptLabId!, activeModule.shortTitle)}
+                        className="cta-primary shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-[9px] text-xs font-semibold"
+                      >
+                        Build in Packet Tracer
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </article>
               );
             })}
@@ -183,9 +253,7 @@ export function CurriculumView({
                       <span className="font-display font-semibold text-sm text-[#F4F4F6] card-title-clamp">
                         {c.title}
                       </span>
-                      {c.isV11New && (
-                        <span className="text-[11px] font-medium text-[#93C5FD]">v1.1</span>
-                      )}
+                      {c.isV11New && <span className="text-[11px] font-medium text-[#93C5FD]">v1.1</span>}
                     </div>
                     <div className="text-xs font-medium text-[#5B9BFF]">{c.highlight}</div>
                     <p className="text-xs text-[#B4B4BC] leading-relaxed">{c.summary}</p>

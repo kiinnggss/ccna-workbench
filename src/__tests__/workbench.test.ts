@@ -8,7 +8,20 @@ import {
   evaluateLpm,
 } from '../engine/networkMath';
 import { executeIosCommand } from '../engine/iosEngine';
+import {
+  createPtNode,
+  evaluateLinkStatus,
+  executeHostCommand,
+  findConsoleTarget,
+  PT_CABLE_CATALOG,
+  PT_DEVICE_CATALOG,
+  requestDhcpLease,
+  resolveAutoConnection,
+  simulatePduTrace,
+  validateManualConnection,
+} from '../engine/packetTracerEngine';
 import { MULTI_DEVICE_LABS } from '../data/labs';
+import { PT_GUIDED_LABS } from '../data/ptLabs';
 import { EXAM_QUESTIONS, scoreExamAttempt } from '../data/examQuestions';
 
 describe('Networking math & protocol visualizers', () => {
@@ -26,7 +39,7 @@ describe('Networking math & protocol visualizers', () => {
 
   it('enforces Longest Prefix Match over Administrative Distance', () => {
     const res = evaluateLpm('10.1.5.42', DEFAULT_ROUTING_TABLE);
-    expect(res?.winner?.id).toBe('r5'); // /26 OSPF beats /24 Static
+    expect(res?.winner?.id).toBe('r5');
     const fallback = evaluateLpm('8.8.8.8', DEFAULT_ROUTING_TABLE);
     expect(fallback?.winner?.code).toBe('S*');
   });
@@ -73,7 +86,79 @@ describe('Networking math & protocol visualizers', () => {
   });
 });
 
-describe('Multi-device Cisco IOS CLI labs', () => {
+describe('Cisco Packet Tracer Engine', () => {
+  it('provides full Cisco device and cable catalogs', () => {
+    expect(PT_DEVICE_CATALOG.length).toBeGreaterThanOrEqual(25);
+    expect(PT_CABLE_CATALOG.length).toBe(10);
+    expect(PT_DEVICE_CATALOG.some((d) => d.modelId === 'cat-2960')).toBe(true);
+    expect(PT_DEVICE_CATALOG.some((d) => d.modelId === 'printer-pt')).toBe(true);
+    expect(PT_DEVICE_CATALOG.some((d) => d.modelId === 'isr-4331')).toBe(true);
+  });
+
+  it('enforces real cable compatibility, legacy crossover rules, and power switches', () => {
+    const pc = createPtNode('pc-pt', 20, 50, { id: 'p1', name: 'PC0' });
+    const rtr = createPtNode('isr-4321', 60, 50, { id: 'r1', name: 'R1' });
+    expect(validateManualConnection(pc, 'RS-232', rtr, 'Console', 'console').ok).toBe(true);
+    expect(validateManualConnection(pc, 'FastEthernet0', rtr, 'Console', 'console').ok).toBe(false);
+
+    const swA = createPtNode('cat-2950', 20, 50, { id: 's1', name: 'SW1' });
+    const swB = createPtNode('cat-2950', 60, 50, { id: 's2', name: 'SW2' });
+    const wrongLink = { id: 'l-wrong', fromNodeId: 's1', fromPort: 'FastEthernet0/1', toNodeId: 's2', toPort: 'FastEthernet0/1', cableType: 'straight' as const };
+    expect(evaluateLinkStatus(wrongLink, [swA, swB]).fromStatus).toBe('down');
+
+    const rightLink = { ...wrongLink, cableType: 'crossover' as const };
+    expect(evaluateLinkStatus(rightLink, [swA, swB]).fromStatus).toBe('up');
+
+    swA.powerOn = false;
+    expect(evaluateLinkStatus(rightLink, [swA, swB]).fromStatus).toBe('down');
+  });
+
+  it('resolves auto connections, console terminal targets, DHCP DORA leases, and Desktop ping', () => {
+    const sw = createPtNode('cat-2960', 50, 30, { id: 'sw0', name: 'SW0' });
+    const pc = createPtNode('pc-pt', 20, 70, { id: 'pc0', name: 'PC0' });
+    const srv = createPtNode('server-pt', 80, 70, { id: 'srv0', name: 'Server0', ip: '192.168.1.10', mask: '255.255.255.0' });
+    srv.services!.dhcpEnabled = true;
+
+    const auto1 = resolveAutoConnection(sw, pc, []);
+    expect(auto1.ok).toBe(true);
+    if (!auto1.ok) return;
+    expect(auto1.cableType).toBe('straight');
+
+    const state = {
+      nodes: [sw, pc, srv],
+      links: [
+        { id: 'l1', fromNodeId: 'sw0', fromPort: 'FastEthernet0/1', toNodeId: 'pc0', toPort: 'FastEthernet0', cableType: 'straight' as const },
+        { id: 'l2', fromNodeId: 'sw0', fromPort: 'FastEthernet0/2', toNodeId: 'srv0', toPort: 'FastEthernet0', cableType: 'straight' as const },
+        { id: 'l3', fromNodeId: 'pc0', fromPort: 'RS-232', toNodeId: 'sw0', toPort: 'Console', cableType: 'console' as const },
+      ],
+    };
+
+    expect(findConsoleTarget(pc, state)?.id).toBe('sw0');
+
+    const lease = requestDhcpLease(pc, state);
+    expect(lease.ok).toBe(true);
+    expect(lease.ip).toBe('192.168.1.100');
+    expect(lease.events.some((e) => e.protocol === 'DHCP' && e.status === 'delivered')).toBe(true);
+
+    pc.host!.ip = lease.ip!;
+    const cmdRes = executeHostCommand(pc, 'ping 192.168.1.10', state);
+    expect(cmdRes.output).toContain('0% loss');
+  });
+
+  it('verifies all 9 curriculum-linked Packet Tracer guided labs pass when auto-built', () => {
+    for (const lab of PT_GUIDED_LABS) {
+      const built = lab.autoBuild();
+      const events = built.sampleTrace
+        ? simulatePduTrace(built.topology, built.sampleTrace.srcId, built.sampleTrace.dstId, built.sampleTrace.protocol).events
+        : [];
+      for (const obj of lab.objectives) {
+        expect(obj.check(built.topology, events), `PT lab ${lab.id} objective ${obj.id} failed`).toBe(true);
+      }
+    }
+  });
+});
+
+describe('Legacy multi-device Cisco IOS CLI labs', () => {
   it('passes all auto-graded objectives when each lab solution runs', () => {
     for (const lab of MULTI_DEVICE_LABS) {
       let devices = lab.initialDevices();

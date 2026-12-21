@@ -9,9 +9,9 @@ interface NavbarProps {
 
 const NAV_ITEMS: { id: WorkspaceView; label: string }[] = [
   { id: 'overview', label: 'Overview' },
-  { id: 'lab', label: 'CLI Labs' },
+  { id: 'curriculum', label: 'Academy' },
+  { id: 'lab', label: 'Packet Tracer' },
   { id: 'visualizers', label: 'Visualizers' },
-  { id: 'curriculum', label: 'Curriculum' },
   { id: 'exam', label: 'Mock Exam' },
 ];
 

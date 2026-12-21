@@ -11,6 +11,13 @@ export type DomainId =
   | 'security'
   | 'automation';
 
+export interface LessonCheckpoint {
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
 export interface LessonBlock {
   id: string;
   heading: string;
@@ -23,6 +30,9 @@ export interface LessonBlock {
   };
   examTrap?: string;
   isV11New?: boolean;
+  checkpoint?: LessonCheckpoint;
+  ptLabId?: string;
+  ptLabAction?: string;
 }
 
 export interface ConceptCard {
