@@ -143,6 +143,19 @@ describe('Cisco Packet Tracer Engine', () => {
     pc.host!.ip = lease.ip!;
     const cmdRes = executeHostCommand(pc, 'ping 192.168.1.10', state);
     expect(cmdRes.output).toContain('0% loss');
+
+    const ipAll = executeHostCommand(pc, 'ipconfig /all', state);
+    expect(ipAll.output).toContain('Host Name');
+    expect(ipAll.output).toContain('192.168.1.100');
+
+    expect(executeHostCommand(pc, 'hostname', state).output).toBe('PC0');
+    expect(executeHostCommand(pc, 'cls', state).clearScreen).toBe(true);
+
+    const sshRes = executeHostCommand(pc, 'ssh SW0', state);
+    expect(sshRes.sshTargetId).toBe('sw0');
+
+    const rel = executeHostCommand(pc, 'ipconfig /release', state);
+    expect(rel.updatedHost?.ip).toBe('');
   });
 
   it('verifies all 9 curriculum-linked Packet Tracer guided labs pass when auto-built', () => {

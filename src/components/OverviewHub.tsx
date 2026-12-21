@@ -1,71 +1,66 @@
 import { useState } from 'react';
-import { ArrowRight, ArrowUpRight, Monitor, Printer, Router, Server } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Cpu, Monitor, Router, Server } from 'lucide-react';
 import { CURRICULUM_MODULES } from '../data/curriculum';
 import { PT_GUIDED_LABS } from '../data/ptLabs';
 import { EXAM_QUESTIONS } from '../data/examQuestions';
+import { createPtNode, runIosOnPtNode } from '../engine/packetTracerEngine';
+import type { PtTopologyState } from '../engine/packetTracerTypes';
 import type { DomainId, VisualizerTab, WorkbenchProgress, WorkspaceView } from '../types';
+import { PacketTracerDeviceModal } from './PacketTracerDeviceModal';
 
 interface OverviewHubProps {
   progress: WorkbenchProgress;
   onNavigate: (view: WorkspaceView, domainId?: DomainId, visualizerTab?: VisualizerTab, ptLabId?: string) => void;
 }
 
-type HeroNodeId = 'r1' | 'sw1' | 'r2' | 'pc1';
-
-const HERO_NODES: Record<
-  HeroNodeId,
-  {
-    name: string;
-    ip: string;
-    x: number;
-    y: number;
-    cliPrompt: string;
-    cliCmd: string;
-    cliOut: string;
-    ptLabId: string;
-  }
-> = {
-  r1: {
-    name: 'ISR 4331',
-    ip: '10.0.12.1/30',
-    x: 42,
-    y: 44,
-    cliPrompt: 'HQ-R1#',
-    cliCmd: 'show ip ospf neighbor',
-    cliOut: '2.2.2.2   Pri 1   FULL/DR   Serial0/0/0 (DCE)',
-    ptLabId: 'pt-lab-ospf-wan',
-  },
-  r2: {
+function createLiveHeroTopology(): PtTopologyState {
+  const pc = createPtNode('pc-pt', 16, 28, {
+    id: 'hero-pc',
+    name: 'PC-Admin',
+    ip: '192.168.10.10',
+    mask: '255.255.255.0',
+    gateway: '192.168.10.1',
+    dns: '10.0.0.10',
+  });
+  let sw = createPtNode('cat-2960', 44, 68, { id: 'hero-sw', name: 'Switch0' });
+  let rtr = createPtNode('isr-4331', 48, 30, { id: 'hero-r1', name: 'HQ-R1' });
+  const srv = createPtNode('server-pt', 82, 46, {
+    id: 'hero-srv',
     name: 'Server-PT',
-    ip: '192.168.1.10',
-    x: 78,
-    y: 26,
-    cliPrompt: 'HTTP/DHCP',
-    cliCmd: 'services status',
-    cliOut: 'DHCP Pool Active · DNS corp.local · HTTP 200 OK',
-    ptLabId: 'pt-lab-dhcp-http',
-  },
-  sw1: {
-    name: '2960-24TT',
-    ip: 'VLAN 10, 20 · Root',
-    x: 74,
-    y: 68,
-    cliPrompt: 'CORE-SW1#',
-    cliCmd: 'show spanning-tree',
-    cliOut: 'rapid-pvst · Priority 4096 · RootGuard Gi0/1',
-    ptLabId: 'pt-lab-vlans-trunk',
-  },
-  pc1: {
-    name: 'PC-PT & Printer',
-    ip: '192.168.10.10/24',
-    x: 16,
-    y: 26,
-    cliPrompt: 'C:\\>',
-    cliCmd: 'ping 10.0.0.10',
-    cliOut: '4/4 replies · OSI L1-L7 captured in Simulation Mode',
-    ptLabId: 'pt-lab-star-topology',
-  },
-};
+    ip: '10.0.0.10',
+    mask: '255.255.255.0',
+    gateway: '10.0.0.1',
+    dns: '10.0.0.10',
+  });
+  srv.services!.dhcpEnabled = true;
+
+  for (const cmd of [
+    'enable',
+    'conf t',
+    'int gi0/0/0',
+    'ip address 192.168.10.1 255.255.255.0',
+    'no shut',
+    'int gi0/0/1',
+    'ip address 10.0.0.1 255.255.255.0',
+    'no shut',
+    'end',
+  ]) {
+    rtr = runIosOnPtNode(rtr, cmd, [rtr]).node;
+  }
+  for (const cmd of ['enable', 'conf t', 'vlan 10', 'name OFFICE', 'end']) {
+    sw = runIosOnPtNode(sw, cmd, [sw]).node;
+  }
+
+  return {
+    nodes: [pc, sw, rtr, srv],
+    links: [
+      { id: 'hl-1', fromNodeId: 'hero-pc', fromPort: 'FastEthernet0', toNodeId: 'hero-sw', toPort: 'FastEthernet0/1', cableType: 'straight' },
+      { id: 'hl-2', fromNodeId: 'hero-sw', fromPort: 'GigabitEthernet0/1', toNodeId: 'hero-r1', toPort: 'GigabitEthernet0/0/0', cableType: 'straight' },
+      { id: 'hl-3', fromNodeId: 'hero-r1', fromPort: 'GigabitEthernet0/0/1', toNodeId: 'hero-srv', toPort: 'FastEthernet0', cableType: 'crossover' },
+      { id: 'hl-4', fromNodeId: 'hero-pc', fromPort: 'RS-232', toNodeId: 'hero-r1', toPort: 'Console', cableType: 'console' },
+    ],
+  };
+}
 
 const QUICK_VISUALIZERS: { id: VisualizerTab; title: string; detail: string }[] = [
   { id: 'osi', title: 'OSI Stack', detail: 'L7 to L1 encapsulation' },
@@ -77,33 +72,36 @@ const QUICK_VISUALIZERS: { id: VisualizerTab; title: string; detail: string }[] 
 ];
 
 export function OverviewHub({ progress, onNavigate }: OverviewHubProps) {
-  const [selectedNode, setSelectedNode] = useState<HeroNodeId>('r1');
+  const [heroTopology, setHeroTopology] = useState<PtTopologyState>(() => createLiveHeroTopology());
+  const [openHeroNodeId, setOpenHeroNodeId] = useState<string | null>(null);
+  const [lastHeroStatus, setLastHeroStatus] = useState<string>(
+    'Click any device above to open its real Desktop, Command Prompt, Terminal, or Cisco IOS CLI.',
+  );
 
   const totalLessons = CURRICULUM_MODULES.reduce((acc, m) => acc + m.lessons.length, 0);
   const totalLabTasks = PT_GUIDED_LABS.reduce((acc, l) => acc + l.objectives.length, 0);
   const latestExam = progress.examHistory[0];
-  const activeHero = HERO_NODES[selectedNode];
+  const openHeroNode = openHeroNodeId ? heroTopology.nodes.find((n) => n.id === openHeroNodeId) ?? null : null;
 
   return (
     <div className="studio-ambient">
-      {/* Above-the-fold Hero */}
+      {/* Above-the-fold Sunlit Hero */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-10 pb-14 sm:pt-14 sm:pb-20">
         <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           <div className="lg:col-span-5 space-y-6">
-            <h1 className="hero-title text-[#F4F4F6]">
-              Learn CCNA inside a full Cisco Packet Tracer studio
+            <h1 className="hero-title text-[#161A17]">
+              Learn CCNA inside a live Cisco Packet Tracer studio
             </h1>
 
-            <p className="text-[16px] leading-[1.6] text-[#C8C8D0] max-w-[60ch]">
-              Study every 200-301 v1.1 domain with interactive mastery checks, then tap straight from any lesson into
-              Packet Tracer to wire switches, routers, PCs, printers, and servers, run Cisco IOS CLI, and trace PDUs
-              across all 7 OSI layers.
+            <p className="text-[16px] leading-[1.6] text-[#434B46] max-w-[60ch]">
+              Study every 200-301 v1.1 domain with interactive checkpoints, then wire switches, routers, PCs, printers,
+              and servers, open real PC terminals and Cisco IOS CLIs, and inspect PDUs across all 7 OSI layers.
             </p>
 
             <div className="flex flex-wrap items-center gap-5 pt-1">
               <button
                 type="button"
-                onClick={() => onNavigate('lab', undefined, undefined, 'pt-lab-star-topology')}
+                onClick={() => onNavigate('lab', undefined, undefined, 'pt-lab-osi-simulation')}
                 className="cta-primary inline-flex items-center gap-2 px-5 py-3 rounded-[10px] text-sm font-semibold"
               >
                 Open Packet Tracer
@@ -119,45 +117,45 @@ export function OverviewHub({ progress, onNavigate }: OverviewHubProps) {
               </button>
             </div>
 
-            <div className="pt-4 border-t border-white/[0.08] flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-[#9A9AA2] tabular-data">
+            <div className="pt-4 border-t border-[#161A17]/[0.09] flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-[#5F6862] tabular-data">
               <span>
-                <strong className="font-semibold text-[#F4F4F6]">{progress.completedLabTaskIds.length}</strong>/{totalLabTasks} lab tasks
+                <strong className="font-semibold text-[#161A17]">{progress.completedLabTaskIds.length}</strong>/{totalLabTasks} lab tasks
               </span>
               <span>
-                <strong className="font-semibold text-[#F4F4F6]">{progress.completedLessonIds.length}</strong>/{totalLessons} lessons
+                <strong className="font-semibold text-[#161A17]">{progress.completedLessonIds.length}</strong>/{totalLessons} lessons
               </span>
               <span>
                 {latestExam ? (
                   <>
                     Last exam{' '}
-                    <strong className={latestExam.passed ? 'text-[#86EFAC]' : 'text-[#FDE68A]'}>
+                    <strong className={latestExam.passed ? 'text-[#166534]' : 'text-[#92400E]'}>
                       {latestExam.scaledScore}/1000
                     </strong>
                   </>
                 ) : (
                   <>
-                    <strong className="font-semibold text-[#F4F4F6]">{EXAM_QUESTIONS.length}</strong> exam questions
+                    <strong className="font-semibold text-[#161A17]">{EXAM_QUESTIONS.length}</strong> exam questions
                   </>
                 )}
               </span>
             </div>
           </div>
 
-          {/* Focal Interactive Packet Tracer Stage */}
+          {/* Live Interactive Packet Tracer Stage right in the Hero */}
           <div className="lg:col-span-7">
             <div className="studio-panel rounded-[20px] p-2">
-              <div className="dot-canvas rounded-[12px] border border-white/[0.06] overflow-hidden">
-                <div className="px-4 py-2.5 bg-[#161619]/90 border-b border-white/[0.07] flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 text-xs text-[#D4D4D8]">
-                    <span className="w-2 h-2 rounded-full bg-[#30D158]" aria-hidden="true" />
-                    <span className="font-medium">Packet Tracer · 31 Devices · 10 Cable Types · Simulation Mode</span>
+              <div className="dot-canvas rounded-[12px] border border-[#161A17]/[0.1] overflow-hidden">
+                <div className="px-4 py-2.5 bg-[#F7F7F3] border-b border-[#161A17]/[0.09] flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 text-xs text-[#161A17]">
+                    <span className="w-2 h-2 rounded-full bg-[#16A34A]" aria-hidden="true" />
+                    <span className="font-medium">Live topology · Click any PC, Switch, Router, or Server to open it</span>
                   </div>
                   <button
                     type="button"
-                    onClick={() => onNavigate('lab', undefined, undefined, activeHero.ptLabId)}
-                    className="link-quiet inline-flex items-center gap-1 text-xs font-medium shrink-0"
+                    onClick={() => onNavigate('lab', undefined, undefined, 'pt-lab-osi-simulation')}
+                    className="link-quiet inline-flex items-center gap-1 text-xs font-semibold text-[#0C6E52] shrink-0"
                   >
-                    Build this lab
+                    Full canvas
                     <ArrowUpRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -168,44 +166,60 @@ export function OverviewHub({ progress, onNavigate }: OverviewHubProps) {
                     viewBox="0 0 100 100"
                     preserveAspectRatio="none"
                   >
-                    <path d="M 16 26 L 16 44 L 42 44" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="0.55" />
-                    <path d="M 16 26 L 16 44 L 42 44" fill="none" stroke="#246BFD" strokeWidth="0.85" className="packet-wire" />
-                    <path d="M 42 44 L 58 44 L 58 26 L 78 26" fill="none" stroke="#F87171" strokeOpacity="0.55" strokeWidth="0.6" />
-                    <path d="M 42 44 L 58 44 L 58 26 L 78 26" fill="none" stroke="#5B9BFF" strokeWidth="0.9" className="packet-wire" />
-                    <path d="M 42 44 L 42 68 L 74 68" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="0.55" strokeDasharray="1.8 1.4" />
-                    <circle cx="29" cy="44" r="1.2" fill="#30D158" />
-                    <circle cx="58" cy="35" r="1.2" fill="#30D158" />
-                    <circle cx="58" cy="68" r="1.2" fill="#30D158" />
+                    {/* PC -> Switch (Straight black) */}
+                    <path d="M 16 28 L 16 68 L 44 68" fill="none" stroke="#1C201E" strokeOpacity="0.8" strokeWidth="0.6" />
+                    <path d="M 16 28 L 16 68 L 44 68" fill="none" stroke="#0C6E52" strokeWidth="0.95" className="packet-wire" />
+                    {/* Switch -> Router (Straight black) */}
+                    <path d="M 44 68 L 48 30" fill="none" stroke="#1C201E" strokeOpacity="0.8" strokeWidth="0.6" />
+                    {/* Router -> Server (Cross-over dashed) */}
+                    <path d="M 48 30 L 66 30 L 66 46 L 82 46" fill="none" stroke="#3F4742" strokeOpacity="0.75" strokeWidth="0.6" strokeDasharray="1.8 1.3" />
+                    <path d="M 48 30 L 66 30 L 66 46 L 82 46" fill="none" stroke="#0C6E52" strokeWidth="0.95" className="packet-wire" />
+                    {/* PC -> Router (Rollover Console cable) */}
+                    <path d="M 16 28 L 48 30" fill="none" stroke="#0284C7" strokeOpacity="0.75" strokeWidth="0.55" strokeDasharray="1.4 1.2" />
+                    {/* Link Up LEDs */}
+                    <circle cx="28" cy="68" r="1.4" fill="#16A34A" stroke="#FFFFFF" strokeWidth="0.3" />
+                    <circle cx="46" cy="49" r="1.4" fill="#16A34A" stroke="#FFFFFF" strokeWidth="0.3" />
+                    <circle cx="66" cy="38" r="1.4" fill="#16A34A" stroke="#FFFFFF" strokeWidth="0.3" />
                   </svg>
 
-                  {(Object.keys(HERO_NODES) as HeroNodeId[]).map((id) => {
-                    const node = HERO_NODES[id];
-                    const active = id === selectedNode;
-                    const Icon = id === 'pc1' ? Monitor : id === 'sw1' ? Printer : id === 'r2' ? Server : Router;
+                  {heroTopology.nodes.map((node) => {
+                    const Icon =
+                      node.modelId === 'pc-pt'
+                        ? Monitor
+                        : node.modelId === 'cat-2960'
+                          ? Cpu
+                          : node.modelId === 'server-pt'
+                            ? Server
+                            : Router;
+                    const active = openHeroNodeId === node.id;
+                    const subtitle =
+                      node.host?.ip ||
+                      (node.modelId === 'isr-4331' ? '192.168.10.1 · IOS CLI' : 'VLAN 10 · IOS CLI');
 
                     return (
                       <button
-                        key={id}
+                        key={node.id}
                         type="button"
-                        onClick={() => setSelectedNode(id)}
+                        onClick={() => setOpenHeroNodeId(node.id)}
                         style={{ left: `${node.x}%`, top: `${node.y}%` }}
-                        className="absolute -translate-x-1/2 -translate-y-1/2 flex items-center gap-2.5 text-left group rounded-xl p-1"
+                        className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1 text-center group rounded-xl p-1 cursor-pointer"
                       >
                         <span
-                          className={`w-11 h-11 rounded-[12px] flex items-center justify-center border transition-all duration-150 ease-out ${
+                          className={`relative w-12 h-12 rounded-[14px] flex items-center justify-center border transition-all duration-150 ease-out ${
                             active
-                              ? 'bg-[#246BFD] border-white/25 text-white shadow-[0_0_24px_-4px_rgba(36,107,253,0.75)]'
-                              : 'bg-[#1D1D22] border-white/[0.1] text-[#D4D4D8] group-hover:border-white/25 group-hover:text-white'
+                              ? 'bg-[#0C6E52] border-[#084D38] text-white shadow-[0_8px_20px_-6px_rgba(12,110,82,0.55)]'
+                              : 'bg-white border-[#161A17]/[0.16] text-[#161A17] shadow-sm group-hover:border-[#0C6E52] group-hover:text-[#0C6E52] group-hover:shadow-md'
                           }`}
                         >
                           <Icon className="w-5 h-5" />
+                          <span className="absolute -bottom-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#16A34A] ring-2 ring-white" />
                         </span>
-                        <span className="hidden sm:block bg-[#111113]/88 backdrop-blur-sm px-2 py-0.5 rounded-md">
-                          <span className="block text-xs font-semibold text-[#F4F4F6] leading-tight">
+                        <span className="bg-white/95 border border-[#161A17]/[0.09] px-2 py-0.5 rounded-md shadow-sm">
+                          <span className="block text-[11px] font-semibold text-[#161A17] leading-tight whitespace-nowrap">
                             {node.name}
                           </span>
-                          <span className="block font-mono text-[10px] text-[#9A9AA2] tabular-data mt-0.5">
-                            {node.ip}
+                          <span className="block font-mono text-[10px] text-[#5F6862] tabular-data whitespace-nowrap">
+                            {subtitle}
                           </span>
                         </span>
                       </button>
@@ -213,12 +227,24 @@ export function OverviewHub({ progress, onNavigate }: OverviewHubProps) {
                   })}
                 </div>
 
-                <div className="px-4 py-3 bg-[#151518] border-t border-white/[0.07] font-mono text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="truncate">
-                    <span className="text-[#5B9BFF]">{activeHero.cliPrompt}</span>{' '}
-                    <span className="text-[#F4F4F6]">{activeHero.cliCmd}</span>
+                <div className="px-4 py-3 bg-[#F7F7F3] border-t border-[#161A17]/[0.09] flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-[#434B46] truncate">{lastHeroStatus}</span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setOpenHeroNodeId('hero-pc')}
+                      className="btn-surface px-2.5 py-1 rounded-[7px] text-[11px] font-semibold text-[#0C6E52]"
+                    >
+                      Open PC Desktop
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOpenHeroNodeId('hero-r1')}
+                      className="btn-surface px-2.5 py-1 rounded-[7px] text-[11px] font-semibold"
+                    >
+                      Open Router CLI
+                    </button>
                   </div>
-                  <div className="text-[#86EFAC] tabular-data text-[11px] truncate">{activeHero.cliOut}</div>
                 </div>
               </div>
             </div>
@@ -229,7 +255,7 @@ export function OverviewHub({ progress, onNavigate }: OverviewHubProps) {
       {/* Protocol Instruments Strip */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-14">
         <div className="flex items-baseline justify-between gap-4 mb-4">
-          <h2 className="font-display text-lg font-semibold text-[#F4F4F6]">Interactive protocol instruments</h2>
+          <h2 className="font-display text-lg font-semibold text-[#161A17]">Interactive protocol instruments</h2>
           <button
             type="button"
             onClick={() => onNavigate('visualizers')}
@@ -239,33 +265,33 @@ export function OverviewHub({ progress, onNavigate }: OverviewHubProps) {
           </button>
         </div>
 
-        <div className="studio-panel rounded-[14px] overflow-hidden grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.07]">
+        <div className="studio-panel rounded-[14px] overflow-hidden grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-[#161A17]/[0.08]">
           {QUICK_VISUALIZERS.map((v) => (
             <button
               key={v.id}
               type="button"
               onClick={() => onNavigate('visualizers', undefined, v.id)}
-              className="px-4 py-3.5 text-left hover:bg-white/[0.035] transition-colors duration-150 group"
+              className="px-4 py-3.5 text-left hover:bg-[#E7F5EF]/50 transition-colors duration-150 group"
             >
-              <div className="text-[13px] font-semibold text-[#F4F4F6] group-hover:text-[#5B9BFF] transition-colors">
+              <div className="text-[13px] font-semibold text-[#161A17] group-hover:text-[#0C6E52] transition-colors">
                 {v.title}
               </div>
-              <div className="text-xs text-[#9A9AA2] mt-0.5 truncate">{v.detail}</div>
+              <div className="text-xs text-[#5F6862] mt-0.5 truncate">{v.detail}</div>
             </button>
           ))}
         </div>
       </section>
 
-      {/* Hairline Syllabus Ledger — Click to learn, then tap into Packet Tracer */}
+      {/* Hairline Syllabus Ledger */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-20">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
-          <h2 className="section-title text-[#F4F4F6]">CCNA 200-301 v1.1 academy path</h2>
-          <p className="text-sm text-[#9A9AA2] max-w-[54ch]">
+          <h2 className="section-title text-[#161A17]">CCNA 200-301 v1.1 academy path</h2>
+          <p className="text-sm text-[#5F6862] max-w-[54ch]">
             Every chapter pairs plain-English theory and inline mastery checks with a one-tap Packet Tracer lab.
           </p>
         </div>
 
-        <div className="border-t border-white/[0.09] divide-y divide-white/[0.08]">
+        <div className="border-t border-[#161A17]/[0.1] divide-y divide-[#161A17]/[0.08]">
           {CURRICULUM_MODULES.map((mod) => {
             const doneLessons = mod.lessons.filter((l) => progress.completedLessonIds.includes(l.id)).length;
             const complete = doneLessons === mod.lessons.length;
@@ -275,40 +301,40 @@ export function OverviewHub({ progress, onNavigate }: OverviewHubProps) {
                 key={mod.id}
                 type="button"
                 onClick={() => onNavigate('curriculum', mod.id)}
-                className="w-full py-4 sm:py-5 px-2 -mx-2 rounded-lg grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-6 items-center text-left hover:bg-white/[0.03] transition-colors duration-150 group"
+                className="w-full py-4 sm:py-5 px-2.5 -mx-2.5 rounded-lg grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-6 items-center text-left hover:bg-white transition-colors duration-150 group"
               >
                 <div className="md:col-span-7 flex items-baseline gap-4 min-w-0">
-                  <span className="font-mono text-xs text-[#9A9AA2] tabular-data w-7 shrink-0">{mod.code}</span>
+                  <span className="font-mono text-xs text-[#5F6862] tabular-data w-7 shrink-0">{mod.code}</span>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2.5">
-                      <span className="font-display font-semibold text-[15px] text-[#F4F4F6] group-hover:text-[#5B9BFF] transition-colors">
+                      <span className="font-display font-semibold text-[15px] text-[#161A17] group-hover:text-[#0C6E52] transition-colors">
                         {mod.title}
                       </span>
                       {mod.v11Highlights[0] && (
-                        <span className="text-xs text-[#9A9AA2]">· {mod.v11Highlights[0]}</span>
+                        <span className="text-xs text-[#5F6862]">· {mod.v11Highlights[0]}</span>
                       )}
                     </div>
-                    <p className="text-[13px] text-[#9A9AA2] mt-1 line-clamp-1">{mod.summary}</p>
+                    <p className="text-[13px] text-[#5F6862] mt-1 line-clamp-1">{mod.summary}</p>
                   </div>
                 </div>
 
                 <div className="md:col-span-3 flex items-center gap-3 pl-11 md:pl-0">
-                  <div className="flex-1 h-1 rounded-full bg-white/[0.08] overflow-hidden max-w-[120px]">
+                  <div className="flex-1 h-1.5 rounded-full bg-[#E4E5DD] overflow-hidden max-w-[120px]">
                     <div
-                      className="h-full rounded-full bg-[#D4D4D8]"
+                      className="h-full rounded-full bg-[#0C6E52]"
                       style={{ width: `${Math.min(100, mod.examWeight * 4)}%` }}
                     />
                   </div>
-                  <span className="text-xs text-[#C8C8D0] tabular-data w-16">
+                  <span className="text-xs text-[#434B46] tabular-data w-16">
                     {mod.examWeight > 0 ? `${mod.examWeight}% exam` : 'Core'}
                   </span>
                 </div>
 
                 <div className="md:col-span-2 flex items-center justify-between md:justify-end gap-4 pl-11 md:pl-0 text-xs tabular-data">
-                  <span className={complete ? 'text-[#86EFAC] font-medium' : 'text-[#9A9AA2]'}>
+                  <span className={complete ? 'text-[#166534] font-semibold' : 'text-[#5F6862]'}>
                     {doneLessons}/{mod.lessons.length} done
                   </span>
-                  <span className="text-[#D4D4D8] group-hover:text-[#F4F4F6] group-hover:translate-x-0.5 transition-transform">
+                  <span className="text-[#434B46] group-hover:text-[#0C6E52] group-hover:translate-x-0.5 transition-transform font-medium">
                     Study →
                   </span>
                 </div>
@@ -317,6 +343,30 @@ export function OverviewHub({ progress, onNavigate }: OverviewHubProps) {
           })}
         </div>
       </section>
+
+      {/* Live Packet Tracer Device Window straight from the Hero */}
+      {openHeroNode && (
+        <PacketTracerDeviceModal
+          key={openHeroNode.id}
+          node={openHeroNode}
+          topology={heroTopology}
+          onSwitchNode={(id) => setOpenHeroNodeId(id)}
+          onUpdateNode={(updated) =>
+            setHeroTopology((prev) => ({
+              ...prev,
+              nodes: prev.nodes.map((n) => (n.id === updated.id ? updated : n)),
+            }))
+          }
+          onUpdateOtherNode={(updated) =>
+            setHeroTopology((prev) => ({
+              ...prev,
+              nodes: prev.nodes.map((n) => (n.id === updated.id ? updated : n)),
+            }))
+          }
+          onEmitEvents={(_events, summary) => setLastHeroStatus(summary)}
+          onClose={() => setOpenHeroNodeId(null)}
+        />
+      )}
     </div>
   );
 }

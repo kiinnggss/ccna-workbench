@@ -45,8 +45,8 @@ export function Navbar({ activeView, onChangeView, totalXp }: NavbarProps) {
     <header
       className={`sticky top-0 z-40 glass-nav border-b transition-[padding,border-color] duration-200 ease-out ${
         scrolled
-          ? 'border-white/[0.11] py-2.5'
-          : 'border-white/[0.06] py-3.5'
+          ? 'border-[#161A17]/[0.14] py-2.5'
+          : 'border-[#161A17]/[0.08] py-3.5'
       }`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-4">
@@ -62,16 +62,16 @@ export function Navbar({ activeView, onChangeView, totalXp }: NavbarProps) {
             viewBox="0 0 24 16"
             fill="none"
             aria-hidden="true"
-            className="text-[#F4F4F6] group-hover:text-[#5B9BFF] transition-colors duration-150"
+            className="text-[#0C6E52] group-hover:text-[#085740] transition-colors duration-150"
           >
-            <rect x="0" y="6" width="2" height="5" rx="1" fill="currentColor" opacity="0.65" />
-            <rect x="4" y="3" width="2" height="10" rx="1" fill="currentColor" opacity="0.85" />
+            <rect x="0" y="6" width="2" height="5" rx="1" fill="currentColor" opacity="0.55" />
+            <rect x="4" y="3" width="2" height="10" rx="1" fill="currentColor" opacity="0.8" />
             <rect x="8" y="0" width="2" height="14" rx="1" fill="currentColor" />
-            <rect x="12" y="3" width="2" height="10" rx="1" fill="currentColor" opacity="0.85" />
+            <rect x="12" y="3" width="2" height="10" rx="1" fill="currentColor" opacity="0.8" />
             <rect x="16" y="0" width="2" height="14" rx="1" fill="currentColor" />
-            <rect x="20" y="6" width="2" height="5" rx="1" fill="currentColor" opacity="0.65" />
+            <rect x="20" y="6" width="2" height="5" rx="1" fill="currentColor" opacity="0.55" />
           </svg>
-          <span className="font-display font-semibold tracking-tight text-[15px] text-[#F4F4F6]">
+          <span className="font-display font-semibold tracking-tight text-[15px] text-[#161A17]">
             CCNA Workbench
           </span>
         </button>
@@ -79,7 +79,7 @@ export function Navbar({ activeView, onChangeView, totalXp }: NavbarProps) {
         {/* Segmented desktop navigation with reserved bold width */}
         <nav
           aria-label="Primary workspace"
-          className="hidden md:flex items-center gap-0.5 rounded-full bg-white/[0.04] border border-white/[0.08] p-1"
+          className="hidden md:flex items-center gap-0.5 rounded-full bg-[#EFEFEA] border border-[#161A17]/[0.09] p-1"
         >
           {NAV_ITEMS.map((item) => {
             const active = activeView === item.id;
@@ -91,8 +91,8 @@ export function Navbar({ activeView, onChangeView, totalXp }: NavbarProps) {
                 onClick={() => onChangeView(item.id)}
                 className={`px-3.5 py-1.5 rounded-full text-[13px] transition-colors duration-150 ease-out ${
                   active
-                    ? 'bg-[#F4F4F6] text-[#111113] font-semibold'
-                    : 'text-[#B4B4BC] hover:text-[#F4F4F6] hover:bg-white/[0.05]'
+                    ? 'bg-[#161A17] text-white font-semibold shadow-sm'
+                    : 'text-[#434B46] hover:text-[#161A17] hover:bg-white/70'
                 }`}
               >
                 <span className="nav-stable" data-label={item.label}>
@@ -106,9 +106,9 @@ export function Navbar({ activeView, onChangeView, totalXp }: NavbarProps) {
         {/* Quiet right telemetry */}
         <div className="flex items-center gap-3.5 text-[13px]">
           {!online && (
-            <span className="text-xs font-medium text-[#FDE68A]">Offline mode</span>
+            <span className="text-xs font-medium text-[#92400E]">Offline mode</span>
           )}
-          <span className="tabular-data font-medium text-[#D4D4D8]">
+          <span className="tabular-data font-semibold text-[#161A17]">
             {totalXp.toLocaleString()} XP
           </span>
         </div>
@@ -129,8 +129,8 @@ export function Navbar({ activeView, onChangeView, totalXp }: NavbarProps) {
               onClick={() => onChangeView(item.id)}
               className={`shrink-0 px-3 py-1.5 rounded-full text-xs transition-colors duration-150 ${
                 active
-                  ? 'bg-[#F4F4F6] text-[#111113] font-semibold'
-                  : 'bg-white/[0.05] text-[#C8C8D0]'
+                  ? 'bg-[#161A17] text-white font-semibold'
+                  : 'bg-[#EFEFEA] text-[#434B46]'
               }`}
             >
               {item.label}
@@ -140,9 +140,9 @@ export function Navbar({ activeView, onChangeView, totalXp }: NavbarProps) {
       </nav>
 
       {/* Hairline scroll progress */}
-      <div className="absolute bottom-0 left-0 right-0 h-[1px] bg-transparent" aria-hidden="true">
+      <div className="absolute bottom-0 left-0 right-0 h-[1.5px] bg-transparent" aria-hidden="true">
         <div
-          className="h-full bg-[#246BFD] transition-[width] duration-75"
+          className="h-full bg-[#0C6E52] transition-[width] duration-75"
           style={{ width: `${scrollPct}%` }}
         />
       </div>

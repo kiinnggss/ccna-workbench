@@ -15,16 +15,16 @@ import type {
 } from './packetTracerTypes';
 
 export const PT_CABLE_CATALOG: PtCableCatalogItem[] = [
-  { id: 'auto', name: 'Automatically Choose Connection Type', shortName: 'Auto', color: '#F59E0B', description: 'Smartly selects the correct cable and ports between two devices.' },
-  { id: 'console', name: 'Console (Rollover)', shortName: 'Console', color: '#38BDF8', description: 'Connects PC/Laptop RS-232 to Router/Switch Console port for OOB CLI access.' },
-  { id: 'straight', name: 'Copper Straight-Through', shortName: 'Straight', color: '#E4E4E7', description: 'Connects unlike OSI-layer devices (Switch to PC, Server, Printer, or Router).' },
-  { id: 'crossover', name: 'Copper Cross-Over', shortName: 'Cross-Over', color: '#CBD5E1', dashed: true, description: 'Connects like OSI-layer devices (Switch to Switch, Router to Router, PC to PC).' },
-  { id: 'fiber', name: 'Fiber (Optical)', shortName: 'Fiber', color: '#FB923C', description: 'High-speed optical link between Fiber/SFP Gigabit or 10G ports.' },
-  { id: 'phone', name: 'Phone', shortName: 'Phone', color: '#4ADE80', description: 'Connects DSL Modem to WAN Cloud phone line.' },
-  { id: 'coaxial', name: 'Coaxial', shortName: 'Coaxial', color: '#60A5FA', description: 'Connects Cable Modem or TV to coaxial broadband cloud.' },
-  { id: 'serial-dce', name: 'Serial DCE (Clock)', shortName: 'Serial DCE', color: '#F87171', description: 'WAN serial link providing clock rate (64000 bps) on the DCE end.' },
-  { id: 'serial-dte', name: 'Serial DTE', shortName: 'Serial DTE', color: '#EF4444', description: 'WAN serial link receiving clock signal from a DCE peer.' },
-  { id: 'wireless', name: 'Wireless 802.11 Association', shortName: 'Wireless', color: '#A78BFA', dashed: true, description: 'Associates Wi-Fi endpoints (Laptop, Tablet, Smartphone) to an AP or Wireless Router.' },
+  { id: 'auto', name: 'Automatically Choose Connection Type', shortName: 'Auto', color: '#D97706', description: 'Smartly selects the correct cable and ports between two devices.' },
+  { id: 'console', name: 'Console (Rollover)', shortName: 'Console', color: '#0284C7', description: 'Connects PC/Laptop RS-232 to Router/Switch Console port for OOB CLI access.' },
+  { id: 'straight', name: 'Copper Straight-Through', shortName: 'Straight', color: '#1C201E', description: 'Connects unlike OSI-layer devices (Switch to PC, Server, Printer, or Router).' },
+  { id: 'crossover', name: 'Copper Cross-Over', shortName: 'Cross-Over', color: '#3F4742', dashed: true, description: 'Connects like OSI-layer devices (Switch to Switch, Router to Router, PC to PC).' },
+  { id: 'fiber', name: 'Fiber (Optical)', shortName: 'Fiber', color: '#EA580C', description: 'High-speed optical link between Fiber/SFP Gigabit or 10G ports.' },
+  { id: 'phone', name: 'Phone', shortName: 'Phone', color: '#15803D', description: 'Connects DSL Modem to WAN Cloud phone line.' },
+  { id: 'coaxial', name: 'Coaxial', shortName: 'Coaxial', color: '#475569', description: 'Connects Cable Modem or TV to coaxial broadband cloud.' },
+  { id: 'serial-dce', name: 'Serial DCE (Clock)', shortName: 'Serial DCE', color: '#DC2626', description: 'WAN serial link providing clock rate (64000 bps) on the DCE end.' },
+  { id: 'serial-dte', name: 'Serial DTE', shortName: 'Serial DTE', color: '#B91C1C', description: 'WAN serial link receiving clock signal from a DCE peer.' },
+  { id: 'wireless', name: 'Wireless 802.11 Association', shortName: 'Wireless', color: '#7E22CE', dashed: true, description: 'Associates Wi-Fi endpoints (Laptop, Tablet, Smartphone) to an AP or Wireless Router.' },
 ];
 
 const ROUTER_MODULES = [
@@ -784,8 +784,20 @@ export function createPtNode(
       gateway: overrides?.gateway ?? '',
       dns: overrides?.dns ?? '',
       mac: generateMac(seq),
+      notes: `# ${name} local config notes\n`,
       arpTable: [],
       cmdHistory: [],
+    };
+  }
+
+  if (spec.subCategory === 'wireless') {
+    node.wirelessConfig = {
+      ssid: modelId === 'wrt300n' ? 'HomeOffice-WiFi' : 'Campus-WLAN',
+      channel: 6,
+      security: 'WPA2-PSK',
+      passphrase: 'CiscoLab2026',
+      lanIp: '192.168.0.1',
+      dhcpEnabled: modelId === 'wrt300n',
     };
   }
 
@@ -999,6 +1011,35 @@ export function findConsoleTarget(pcNode: PtNode, state: PtTopologyState): PtNod
   return peer;
 }
 
+export function findReachableCliTarget(
+  hostNode: PtNode,
+  targetIpOrName: string,
+  state: PtTopologyState,
+): { ok: true; target: PtNode } | { ok: false; error: string } {
+  const query = targetIpOrName.trim().toLowerCase();
+  if (!query) return { ok: false, error: 'Specify a target IPv4 address or device name.' };
+  const target = state.nodes.find(
+    (n) =>
+      n.cli &&
+      (n.name.toLowerCase() === query ||
+        Object.values(n.cli.config.interfaces).some((iface) => iface.ip?.toLowerCase() === query && !iface.shutdown)),
+  );
+  if (!target) {
+    return {
+      ok: false,
+      error: `No active Router, Switch, or ASA matched '${targetIpOrName}'. Verify the interface IP and "no shutdown".`,
+    };
+  }
+  if (!target.powerOn) {
+    return { ok: false, error: `${target.name} is powered OFF.` };
+  }
+  const path = findActivePath(hostNode.id, target.id, state);
+  if (!path) {
+    return { ok: false, error: `No active network link path from ${hostNode.name} to ${target.name}.` };
+  }
+  return { ok: true, target };
+}
+
 function getNodePrimaryIp(node: PtNode): { ip: string; mask: string; gateway: string; mac: string } {
   if (node.host) {
     return { ip: node.host.ip, mask: node.host.mask, gateway: node.host.gateway, mac: node.host.mac };
@@ -1138,7 +1179,7 @@ export function simulatePduTrace(
           id: `ev-${events.length + 1}`,
           timeSec: Number(t.toFixed(3)),
           protocol: 'DHCP',
-          color: '#A78BFA',
+          color: '#7E22CE',
           lastNodeId: prev?.id ?? null,
           atNodeId: cur.id,
           nextNodeId: next?.id ?? null,
@@ -1258,7 +1299,7 @@ export function simulatePduTrace(
         id: 'ev-acl-1',
         timeSec: 0,
         protocol,
-        color: '#246BFD',
+        color: '#0C6E52',
         lastNodeId: null,
         atNodeId: srcNode.id,
         nextNodeId: hop.id,
@@ -1326,7 +1367,7 @@ export function simulatePduTrace(
   // Step 2: Forward Request hop-by-hop
   const l4Req = protocol === 'HTTP' ? 'TCP Ephemeral -> Port 80 (HTTP GET /)' : 'ICMP Type 8 (Echo Request)';
   const l4Rep = protocol === 'HTTP' ? 'TCP Port 80 -> Ephemeral (HTTP 200 OK)' : 'ICMP Type 0 (Echo Reply)';
-  const protoColor = protocol === 'HTTP' ? '#38BDF8' : '#30D158';
+  const protoColor = protocol === 'HTTP' ? '#0C6E52' : '#16A34A';
 
   for (let i = 0; i < path.length; i++) {
     const cur = path[i];
@@ -1459,21 +1500,43 @@ export function executeHostCommand(
   hostNode: PtNode,
   rawCmd: string,
   state: PtTopologyState,
-): { output: string; traceEvents?: PtSimEvent[]; updatedHost?: Partial<NonNullable<PtNode['host']>> } {
+): {
+  output: string;
+  traceEvents?: PtSimEvent[];
+  updatedHost?: Partial<NonNullable<PtNode['host']>>;
+  clearScreen?: boolean;
+  sshTargetId?: string;
+} {
   const cmd = rawCmd.trim();
   const args = cmd.split(/\s+/);
   const root = args[0]?.toLowerCase() ?? '';
   const h = hostNode.host;
   if (!h) return { output: 'No host OS installed.' };
 
+  if (root === 'cls' || root === 'clear') {
+    return { output: '', clearScreen: true };
+  }
+
+  if (root === 'hostname') {
+    return { output: hostNode.name };
+  }
+
   if (root === 'help' || root === '?') {
     return {
-      output: 'Available commands:\n  ipconfig             Show IPv4 configuration\n  ipconfig /renew      Request DHCP lease\n  ping <ip|domain>     Send ICMP Echo requests\n  tracert <ip>         Trace Layer 3/2 path hops\n  arp -a               Show ARP cache table\n  nslookup <domain>    Query DNS server',
+      output:
+        'Available commands:\n  ipconfig             Show IPv4 configuration\n  ipconfig /all        Show full adapter and MAC details\n  ipconfig /renew      Request DHCP lease\n  ipconfig /release    Release current DHCP lease\n  ping <ip|domain>     Send ICMP Echo requests\n  tracert <ip|domain>  Trace Layer 3/2 path hops\n  arp -a               Show ARP cache table\n  nslookup <domain>    Query DNS server\n  ssh <ip|device>      Open remote Cisco IOS CLI session\n  telnet <ip|device>   Open remote Telnet IOS session\n  hostname             Display host name\n  cls                  Clear terminal output',
     };
   }
 
   if (root === 'ipconfig') {
-    if (args[1]?.toLowerCase() === '/renew') {
+    const sub = args[1]?.toLowerCase();
+    if (sub === '/release') {
+      return {
+        output: `IP configuration released on ${hostNode.name}. Address reset to 0.0.0.0.`,
+        updatedHost: { ip: '', gateway: '', dns: '' },
+      };
+    }
+    if (sub === '/renew') {
       const lease = requestDhcpLease(hostNode, state);
       if (lease.ok && lease.ip) {
         return {
@@ -1490,8 +1553,28 @@ export function executeHostCommand(
       }
       return { output: lease.message };
     }
+    if (sub === '/all') {
+      return {
+        output: `Host Name . . . . . . : ${hostNode.name}\nEthernet adapter FastEthernet0:\n   Physical Address. . : ${h.mac}\n   DHCP Enabled. . . . : ${h.ipMode === 'dhcp' ? 'Yes' : 'No'}\n   IPv4 Address. . . . : ${h.ip || '0.0.0.0'}\n   Subnet Mask . . . . : ${h.mask || '0.0.0.0'}\n   Default Gateway . . : ${h.gateway || '0.0.0.0'}\n   DNS Servers . . . . : ${h.dns || '0.0.0.0'}`,
+      };
+    }
     return {
       output: `FastEthernet0 Connection (${hostNode.name}):\n   Physical Address. . : ${h.mac}\n   DHCP Enabled. . . . : ${h.ipMode === 'dhcp' ? 'Yes' : 'No'}\n   IPv4 Address. . . . : ${h.ip || '0.0.0.0'}\n   Subnet Mask . . . . : ${h.mask || '0.0.0.0'}\n   Default Gateway . . : ${h.gateway || '0.0.0.0'}\n   DNS Server. . . . . : ${h.dns || '0.0.0.0'}`,
+    };
+  }
+
+  if (root === 'ssh' || root === 'telnet') {
+    const targetArg = args[1] === '-l' ? args[3] : args[1];
+    if (!targetArg) {
+      return { output: `Usage: ${root} [-l username] <target-ip-or-device>` };
+    }
+    const found = findReachableCliTarget(hostNode, targetArg, state);
+    if (!found.ok) {
+      return { output: `% Connection refused: ${found.error}` };
+    }
+    return {
+      output: `Connected to ${found.target.name} over ${root.toUpperCase()}... opening remote Cisco IOS console.`,
+      sshTargetId: found.target.id,
     };
   }
 
@@ -1517,7 +1600,6 @@ export function executeHostCommand(
   if (root === 'ping' && args[1]) {
     let targetIp = args[1];
     if (!isValidIpv4(targetIp)) {
-      // Try DNS lookup
       for (const n of state.nodes) {
         const rec = n.services?.dnsEnabled
           ? n.services.dnsRecords.find((r) => r.domain.toLowerCase() === targetIp.toLowerCase())
@@ -1555,7 +1637,18 @@ export function executeHostCommand(
   }
 
   if (root === 'tracert' && args[1]) {
-    const targetIp = args[1];
+    let targetIp = args[1];
+    if (!isValidIpv4(targetIp)) {
+      for (const n of state.nodes) {
+        const rec = n.services?.dnsEnabled
+          ? n.services.dnsRecords.find((r) => r.domain.toLowerCase() === targetIp.toLowerCase())
+          : null;
+        if (rec) {
+          targetIp = rec.ip;
+          break;
+        }
+      }
+    }
     const targetNode = state.nodes.find(
       (n) =>
         n.host?.ip === targetIp ||

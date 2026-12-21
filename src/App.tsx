@@ -12,7 +12,7 @@ export function App() {
   const [activeView, setActiveView] = useState<WorkspaceView>('overview');
   const [selectedDomain, setSelectedDomain] = useState<DomainId>('fundamentals');
   const [selectedVisualizer, setSelectedVisualizer] = useState<VisualizerTab>('osi');
-  const [selectedPtLabId, setSelectedPtLabId] = useState<string | null>('pt-lab-star-topology');
+  const [selectedPtLabId, setSelectedPtLabId] = useState<string | null>('pt-lab-osi-simulation');
   const [returnLessonLabel, setReturnLessonLabel] = useState<string | null>(null);
   const [progress, setProgress] = useState<WorkbenchProgress>(() => loadProgress());
 
@@ -104,7 +104,7 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#111113] text-[#F4F4F6]">
+    <div className="min-h-screen flex flex-col bg-[#F7F7F3] text-[#161A17]">
       <Navbar activeView={activeView} onChangeView={(v) => handleNavigate(v)} totalXp={progress.totalXp} />
 
       <main className="flex-1">
@@ -148,8 +148,8 @@ export function App() {
         )}
       </main>
 
-      <footer className="border-t border-white/[0.07] py-6 mt-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#9A9AA2]">
+      <footer className="border-t border-[#161A17]/[0.09] py-6 mt-12 bg-[#F7F7F3]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#5F6862]">
           <span>CCNA Workbench · Cisco 200-301 v1.1 Academy &amp; Packet Tracer Studio</span>
           <span>Offline-capable client PWA</span>
         </div>

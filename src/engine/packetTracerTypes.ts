@@ -108,8 +108,18 @@ export interface PtHostConfig {
   dns: string;
   mac: string;
   ssid?: string;
+  notes?: string;
   arpTable: { ip: string; mac: string; type: 'dynamic' | 'static' }[];
   cmdHistory: { command: string; output: string }[];
+}
+
+export interface PtWirelessConfig {
+  ssid: string;
+  channel: number;
+  security: 'WPA2-PSK' | 'Open';
+  passphrase: string;
+  lanIp: string;
+  dhcpEnabled: boolean;
 }
 
 export interface PtServerServices {
@@ -140,6 +150,7 @@ export interface PtNode {
   cli?: DeviceCliState;
   host?: PtHostConfig;
   services?: PtServerServices;
+  wirelessConfig?: PtWirelessConfig;
 }
 
 export interface PtLink {
