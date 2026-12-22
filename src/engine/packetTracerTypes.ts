@@ -203,16 +203,31 @@ export interface PtSimEvent {
   };
 }
 
+export interface PtSubnetZone {
+  id: string;
+  label: string;
+  sublabel?: string;
+  x: number; // left % 0..100
+  y: number; // top % 0..100
+  width: number; // width % 0..100
+  height: number; // height % 0..100
+  tone: 'sage' | 'sand' | 'amber' | 'slate';
+}
+
 export interface PtTopologyState {
   nodes: PtNode[];
   links: PtLink[];
+  zones?: PtSubnetZone[];
 }
 
 export interface PtGuidedObjective {
   id: string;
   title: string;
+  why?: string;
   instruction: string;
   hint: string;
+  focusNodeId?: string;
+  focusTool?: 'select' | 'pdu' | 'simulation' | 'cable' | 'tray';
   xp: number;
   check: (state: PtTopologyState, events: PtSimEvent[]) => boolean;
 }
@@ -224,6 +239,7 @@ export interface PtGuidedLab {
   title: string;
   difficulty: 'Foundation' | 'Associate' | 'Exam-Ready';
   summary: string;
+  plainGoal?: string;
   mode: 'build-from-scratch' | 'configure-and-trace';
   recommendedDevices?: PtDeviceModelId[];
   initialTopology: () => PtTopologyState;

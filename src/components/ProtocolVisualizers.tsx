@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Play, RefreshCw, Shield } from 'lucide-react';
+import { Play, RefreshCw } from 'lucide-react';
 import {
   calculateStpElection,
   calculateSubnet,
@@ -11,6 +11,9 @@ import {
   type StpSwitchInput,
 } from '../engine/networkMath';
 import type { VisualizerTab } from '../types';
+import { CiscoDeviceArtwork } from './CiscoDeviceArtwork';
+import { InlineGlossaryText } from './InlineGlossaryText';
+import { VisualSubnetLab } from './VisualSubnetLab';
 
 interface ProtocolVisualizersProps {
   initialTab?: VisualizerTab;
@@ -195,7 +198,9 @@ export function ProtocolVisualizers({
                     <span className="text-xs font-medium text-[#434B46]">PDU: {active.pdu}</span>
                   </div>
 
-                  <p className="text-[15px] text-[#161A17] max-w-[62ch] leading-relaxed">{active.analogy}</p>
+                  <p className="text-[15px] text-[#161A17] max-w-[62ch] leading-relaxed">
+                    <InlineGlossaryText text={active.analogy} />
+                  </p>
 
                   <dl className="grid sm:grid-cols-2 gap-6 pt-2 border-t border-[#161A17]/[0.08]">
                     <div>
@@ -542,8 +547,8 @@ export function ProtocolVisualizers({
 
               <div className="relative h-56 w-full select-none my-2">
                 <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none">
-                  <line x1="50" y1="20" x2="22" y2="76" stroke="#1C201E" strokeOpacity="0.65" strokeWidth="0.65" />
-                  <line x1="50" y1="20" x2="78" y2="76" stroke="#1C201E" strokeOpacity="0.65" strokeWidth="0.65" />
+                  <line x1="50" y1="20" x2="22" y2="76" stroke="#1C201E" strokeOpacity="0.65" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+                  <line x1="50" y1="20" x2="78" y2="76" stroke="#1C201E" strokeOpacity="0.65" strokeWidth="2" vectorEffect="non-scaling-stroke" />
                   <line
                     x1="22"
                     y1="76"
@@ -555,13 +560,29 @@ export function ProtocolVisualizers({
                         ? '#D97706'
                         : '#1C201E'
                     }
-                    strokeWidth="0.7"
-                    strokeDasharray="2 1.5"
+                    strokeWidth="2"
+                    strokeDasharray="6 5"
+                    vectorEffect="non-scaling-stroke"
                   />
-                  <circle cx="36" cy="48" r="1.6" fill={stpResult.linkRoles['SW1-SW2'].roleB.includes('Blocking') ? '#D97706' : '#16A34A'} stroke="#FFFFFF" strokeWidth="0.3" />
-                  <circle cx="64" cy="48" r="1.6" fill={stpResult.linkRoles['SW1-SW3'].roleB.includes('Blocking') ? '#D97706' : '#16A34A'} stroke="#FFFFFF" strokeWidth="0.3" />
-                  <circle cx="50" cy="76" r="1.6" fill="#D97706" stroke="#FFFFFF" strokeWidth="0.3" />
                 </svg>
+
+                {/* Crisp true-circle HTML LEDs (never stretched!) */}
+                <span
+                  style={{ left: '36%', top: '48%' }}
+                  className={`absolute -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full ring-2 ring-white ${
+                    stpResult.linkRoles['SW1-SW2'].roleB.includes('Blocking') ? 'bg-[#D97706]' : 'bg-[#16A34A]'
+                  }`}
+                />
+                <span
+                  style={{ left: '64%', top: '48%' }}
+                  className={`absolute -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full ring-2 ring-white ${
+                    stpResult.linkRoles['SW1-SW3'].roleB.includes('Blocking') ? 'bg-[#D97706]' : 'bg-[#16A34A]'
+                  }`}
+                />
+                <span
+                  style={{ left: '50%', top: '76%' }}
+                  className="absolute -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-[#D97706] ring-2 ring-white"
+                />
 
                 {[
                   { id: 'SW1' as const, x: 50, y: 20 },
@@ -573,17 +594,9 @@ export function ProtocolVisualizers({
                     <div
                       key={pos.id}
                       style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
-                      className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1"
+                      className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-0.5"
                     >
-                      <span
-                        className={`w-11 h-11 rounded-[12px] flex items-center justify-center border shadow-sm ${
-                          isRoot
-                            ? 'bg-[#0C6E52] border-[#084D38] text-white'
-                            : 'bg-white border-[#161A17]/[0.16] text-[#161A17]'
-                        }`}
-                      >
-                        <Shield className="w-5 h-5" />
-                      </span>
+                      <CiscoDeviceArtwork modelId="cat-2960" active={isRoot} size="md" />
                       <span className="bg-white/95 border border-[#161A17]/[0.1] px-2 py-0.5 rounded text-xs font-semibold text-[#161A17] tabular-data shadow-sm">
                         {pos.id} {isRoot ? '· Root' : `· Cost ${stpResult.rootCosts[pos.id]}`}
                       </span>
@@ -675,9 +688,13 @@ export function ProtocolVisualizers({
         </div>
       )}
 
-      {/* 6. Subnetting Calculator & Speed Drill */}
+      {/* 6. Subnetting Visual Playground, Calculator & Speed Drill */}
       {tab === 'subnet' && (
-        <div className="grid lg:grid-cols-12 gap-6">
+        <div className="space-y-6">
+          <div className="studio-panel rounded-[16px] p-5 sm:p-6">
+            <VisualSubnetLab />
+          </div>
+          <div className="grid lg:grid-cols-12 gap-6">
           <div className="lg:col-span-6 studio-panel rounded-[16px] p-6 space-y-5">
             <h2 className="font-display text-lg font-semibold text-[#161A17]">IPv4 CIDR calculator</h2>
             <div className="flex gap-2.5">
@@ -782,6 +799,7 @@ export function ProtocolVisualizers({
               Next random problem
             </button>
           </div>
+        </div>
         </div>
       )}
     </div>

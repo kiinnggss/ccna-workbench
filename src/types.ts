@@ -18,12 +18,28 @@ export interface LessonCheckpoint {
   explanation: string;
 }
 
+export interface LessonStoryCard {
+  tag: string;
+  title: string;
+  body: string;
+  analogy?: string;
+  takeaway?: string;
+}
+
+export interface DecodedCliLine {
+  command: string;
+  plain: string;
+}
+
 export interface LessonBlock {
   id: string;
   heading: string;
   eli5: string;
   summary: string;
   keyPoints: string[];
+  storyCards?: LessonStoryCard[];
+  decodedCli?: DecodedCliLine[];
+  showVisualSubnetLab?: boolean;
   cliSnippet?: {
     title: string;
     lines: string[];
