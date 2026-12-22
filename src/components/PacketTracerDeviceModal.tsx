@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 import { getCliPrompt, tabCompleteCommand } from '../engine/iosEngine';
 import {
-  evaluateLinkStatus,
   executeHostCommand,
   findConsoleTarget,
   findReachableCliTarget,
@@ -26,6 +25,8 @@ import {
   simulatePduTrace,
 } from '../engine/packetTracerEngine';
 import type { PtNode, PtSimEvent, PtTopologyState } from '../engine/packetTracerTypes';
+import { CiscoDeviceArtwork, PhysicalChassisFaceplate } from './CiscoDeviceArtwork';
+import { InlineGlossaryText } from './InlineGlossaryText';
 
 interface PacketTracerDeviceModalProps {
   node: PtNode;
@@ -270,17 +271,6 @@ export function PacketTracerDeviceModal({
     });
   };
 
-  const getPortStatus = (portName: string): 'up' | 'down' | 'free' => {
-    const link = topology.links.find(
-      (l) =>
-        (l.fromNodeId === node.id && l.fromPort === portName) ||
-        (l.toNodeId === node.id && l.toPort === portName),
-    );
-    if (!link) return 'free';
-    const st = evaluateLinkStatus(link, topology.nodes);
-    return st.fromStatus === 'up' && st.toStatus === 'up' ? 'up' : 'down';
-  };
-
   const renderCliPane = (target: PtNode, isOther: boolean) => {
     if (!target.powerOn) {
       return (
@@ -398,12 +388,15 @@ export function PacketTracerDeviceModal({
         {/* Light Packet Tracer Window Title Bar */}
         <div className="px-5 py-3.5 bg-[#F7F7F3] border-b border-[#161A17]/[0.1] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <span
-              className={`w-2.5 h-2.5 rounded-full shrink-0 ${node.powerOn ? 'bg-[#16A34A]' : 'bg-[#DC2626]'}`}
-              title={node.powerOn ? 'Power ON' : 'Power OFF'}
-            />
+            <CiscoDeviceArtwork modelId={node.modelId} powerOn={node.powerOn} size="sm" />
             <div className="min-w-0">
-              <div className="font-display font-semibold text-sm text-[#161A17] truncate">{node.name}</div>
+              <div className="font-display font-semibold text-sm text-[#161A17] truncate flex items-center gap-2">
+                <span>{node.name}</span>
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${node.powerOn ? 'bg-[#16A34A]' : 'bg-[#DC2626]'}`}
+                  title={node.powerOn ? 'Power ON' : 'Power OFF'}
+                />
+              </div>
               <div className="text-xs text-[#5F6862] truncate">
                 {spec.displayName} · OSI Layer {spec.osiLayer}
                 {node.host?.ip ? ` · ${node.host.ip}` : ''}
@@ -464,7 +457,9 @@ export function PacketTracerDeviceModal({
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <div className="font-mono text-xs font-semibold text-[#161A17]">{spec.displayName} Chassis</div>
-                  <div className="text-xs text-[#5F6862] mt-0.5 max-w-[54ch]">{spec.description}</div>
+                  <div className="text-xs text-[#5F6862] mt-0.5 max-w-[54ch]">
+                    <InlineGlossaryText text={spec.description} />
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -483,34 +478,9 @@ export function PacketTracerDeviceModal({
                 </button>
               </div>
 
-              {/* Hardware Port Faceplate with Live Link LEDs */}
+              {/* Realistic Brushed-Metal Hardware Front Faceplate */}
               <div className="pt-3 border-t border-[#161A17]/[0.09]">
-                <div className="text-xs font-medium text-[#434B46] mb-2.5">Hardware ports & link LEDs</div>
-                <div className="flex flex-wrap gap-2">
-                  {node.ports.map((p) => {
-                    const status = getPortStatus(p.name);
-                    return (
-                      <div
-                        key={p.name}
-                        className="px-3 py-2 rounded-[9px] bg-white border border-[#161A17]/[0.12] text-center min-w-[82px]"
-                      >
-                        <div className="flex items-center justify-center gap-1.5">
-                          <span
-                            className={`w-2 h-2 rounded-full ${
-                              status === 'up'
-                                ? 'bg-[#16A34A]'
-                                : status === 'down'
-                                  ? 'bg-[#DC2626]'
-                                  : 'bg-[#D4D6CE]'
-                            }`}
-                          />
-                          <span className="font-mono text-[11px] font-medium text-[#161A17]">{p.shortName}</span>
-                        </div>
-                        <div className="text-[10px] text-[#5F6862] uppercase mt-0.5">{p.media}</div>
-                      </div>
-                    );
-                  })}
-                </div>
+                <PhysicalChassisFaceplate node={node} topology={topology} />
               </div>
             </div>
 

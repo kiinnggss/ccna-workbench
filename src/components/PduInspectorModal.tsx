@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
 import type { PtNode, PtSimEvent } from '../engine/packetTracerTypes';
+import { InlineGlossaryText } from './InlineGlossaryText';
 
 interface PduInspectorModalProps {
   event: PtSimEvent;
@@ -76,7 +77,7 @@ export function PduInspectorModal({ event, nodes, onClose }: PduInspectorModalPr
                 : 'bg-[#F7F7F3] border-[#161A17]/[0.1] text-[#161A17]'
             }`}
           >
-            {event.info}
+            <InlineGlossaryText text={event.info} />
           </div>
 
           {tab === 'osi' ? (

@@ -23,6 +23,8 @@ import {
 import { MULTI_DEVICE_LABS } from '../data/labs';
 import { PT_GUIDED_LABS } from '../data/ptLabs';
 import { EXAM_QUESTIONS, scoreExamAttempt } from '../data/examQuestions';
+import { CURRICULUM_MODULES } from '../data/curriculum';
+import { CCNA_GLOSSARY, lookupGlossaryTerm } from '../data/glossary';
 
 describe('Networking math & protocol visualizers', () => {
   it('calculates IPv4 subnet boundaries and wildcard masks accurately', () => {
@@ -160,7 +162,9 @@ describe('Cisco Packet Tracer Engine', () => {
 
   it('verifies all 9 curriculum-linked Packet Tracer guided labs pass when auto-built', () => {
     for (const lab of PT_GUIDED_LABS) {
+      expect(lab.plainGoal).toBeTruthy();
       const built = lab.autoBuild();
+      expect((built.topology.zones ?? []).length).toBeGreaterThan(0);
       const events = built.sampleTrace
         ? simulatePduTrace(built.topology, built.sampleTrace.srcId, built.sampleTrace.dstId, built.sampleTrace.protocol).events
         : [];
@@ -168,6 +172,26 @@ describe('Cisco Packet Tracer Engine', () => {
         expect(obj.check(built.topology, events), `PT lab ${lab.id} objective ${obj.id} failed`).toBe(true);
       }
     }
+  });
+});
+
+describe('Plain-English CCNA Academy & Inline Glossary', () => {
+  it('provides plain-English glossary definitions for core networking terms', () => {
+    expect(CCNA_GLOSSARY.length).toBeGreaterThanOrEqual(40);
+    expect(lookupGlossaryTerm('VLAN')?.plainEnglish).toBeTruthy();
+    expect(lookupGlossaryTerm('Subnet')?.analogy).toBeTruthy();
+    expect(lookupGlossaryTerm('Default Gateway')?.plainEnglish).toBeTruthy();
+    expect(lookupGlossaryTerm('OSPF')?.plainEnglish).toBeTruthy();
+  });
+
+  it('gives every curriculum lesson progressive plain-English story cards', () => {
+    for (const mod of CURRICULUM_MODULES) {
+      for (const lesson of mod.lessons) {
+        expect((lesson.storyCards ?? []).length, `Lesson ${lesson.id} missing storyCards`).toBeGreaterThanOrEqual(3);
+      }
+    }
+    const subnetLesson = CURRICULUM_MODULES.flatMap((m) => m.lessons).find((l) => l.id === 'fun-2');
+    expect(subnetLesson?.showVisualSubnetLab).toBe(true);
   });
 });
 
