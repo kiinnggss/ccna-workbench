@@ -13,6 +13,7 @@ import {
   evaluateLinkStatus,
   executeHostCommand,
   findConsoleTarget,
+  isPortCompatibleWithCable,
   PT_CABLE_CATALOG,
   PT_DEVICE_CATALOG,
   requestDhcpLease,
@@ -113,6 +114,34 @@ describe('Cisco Packet Tracer Engine', () => {
 
     swA.powerOn = false;
     expect(evaluateLinkStatus(rightLink, [swA, swB]).fromStatus).toBe('down');
+  });
+
+  it('checks physical port shape compatibility across all 8 port media types', () => {
+    expect(isPortCompatibleWithCable('ethernet', 'straight').ok).toBe(true);
+    expect(isPortCompatibleWithCable('ethernet', 'crossover').ok).toBe(true);
+    expect(isPortCompatibleWithCable('ethernet', 'fiber').ok).toBe(false);
+
+    expect(isPortCompatibleWithCable('console', 'console').ok).toBe(true);
+    expect(isPortCompatibleWithCable('rs232', 'console').ok).toBe(true);
+    expect(isPortCompatibleWithCable('console', 'straight').ok).toBe(false);
+    expect(isPortCompatibleWithCable('rs232', 'straight').ok).toBe(false);
+
+    expect(isPortCompatibleWithCable('fiber', 'fiber').ok).toBe(true);
+    expect(isPortCompatibleWithCable('fiber', 'straight').ok).toBe(false);
+
+    expect(isPortCompatibleWithCable('serial', 'serial-dce').ok).toBe(true);
+    expect(isPortCompatibleWithCable('serial', 'serial-dte').ok).toBe(true);
+    expect(isPortCompatibleWithCable('serial', 'crossover').ok).toBe(false);
+
+    expect(isPortCompatibleWithCable('coax', 'coaxial').ok).toBe(true);
+    expect(isPortCompatibleWithCable('coax', 'phone').ok).toBe(false);
+
+    expect(isPortCompatibleWithCable('phone', 'phone').ok).toBe(true);
+    expect(isPortCompatibleWithCable('phone', 'coaxial').ok).toBe(false);
+
+    expect(isPortCompatibleWithCable('wireless', 'wireless').ok).toBe(true);
+    expect(isPortCompatibleWithCable('wireless', 'straight').ok).toBe(false);
+    expect(isPortCompatibleWithCable('ethernet', 'auto').ok).toBe(true);
   });
 
   it('resolves auto connections, console terminal targets, DHCP DORA leases, and Desktop ping', () => {

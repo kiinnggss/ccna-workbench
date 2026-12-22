@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { GripHorizontal, X } from 'lucide-react';
 import type { PtNode, PtSimEvent } from '../engine/packetTracerTypes';
 import { InlineGlossaryText } from './InlineGlossaryText';
 
@@ -13,27 +13,79 @@ const ALL_LAYERS = [7, 6, 5, 4, 3, 2, 1];
 
 export function PduInspectorModal({ event, nodes, onClose }: PduInspectorModalProps) {
   const [tab, setTab] = useState<'osi' | 'details'>('osi');
+  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
+  const [draggingWindow, setDraggingWindow] = useState(false);
+  const windowDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
   const atNode = nodes.find((n) => n.id === event.atNodeId);
+
+  useEffect(() => {
+    if (!draggingWindow) return;
+    const onMove = (ev: PointerEvent) => {
+      const start = windowDragRef.current;
+      if (!start) return;
+      const maxX = Math.max(220, window.innerWidth * 0.45);
+      const maxY = Math.max(160, window.innerHeight * 0.42);
+      const nextX = Math.max(-maxX, Math.min(maxX, start.origX + (ev.clientX - start.startX)));
+      const nextY = Math.max(-Math.max(110, window.innerHeight * 0.25), Math.min(maxY, start.origY + (ev.clientY - start.startY)));
+      setDragOffset({ x: nextX, y: nextY });
+    };
+    const onUp = () => {
+      windowDragRef.current = null;
+      setDraggingWindow(false);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, [draggingWindow]);
+
+  const handleTitleBarPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('button, select, input, a')) return;
+    e.preventDefault();
+    windowDragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: dragOffset.x,
+      origY: dragOffset.y,
+    };
+    setDraggingWindow(true);
+  };
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#161A17]/35 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#161A17]/15 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`PDU Information at ${atNode?.name ?? event.atNodeId}`}
       onClick={onClose}
     >
       <div
-        className="studio-panel-elevated rounded-[16px] w-full max-w-2xl overflow-hidden bg-white"
+        className="studio-panel-elevated rounded-[16px] w-full max-w-2xl overflow-hidden bg-white shadow-2xl"
+        style={{ transform: `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0)` }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-3.5 border-b border-[#161A17]/[0.1] flex items-center justify-between gap-3 bg-[#F7F7F3]">
-          <div>
-            <div className="font-display font-semibold text-sm text-[#161A17]">
-              PDU Information at {atNode?.name ?? event.atNodeId}
-            </div>
-            <div className="text-xs text-[#5F6862] tabular-data mt-0.5">
-              {event.protocol} · t = {event.timeSec.toFixed(3)}s · {event.status}
+        <div
+          onPointerDown={handleTitleBarPointerDown}
+          title="Drag title bar to move window"
+          className={`px-5 py-3.5 border-b border-[#161A17]/[0.1] flex items-center justify-between gap-3 bg-[#F7F7F3] select-none ${
+            draggingWindow ? 'cursor-grabbing' : 'cursor-grab'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <GripHorizontal className="w-4 h-4 text-[#8E9690] shrink-0 hidden sm:block" aria-hidden="true" />
+            <div className="min-w-0">
+              <div className="font-display font-semibold text-sm text-[#161A17] truncate">
+                PDU Information at {atNode?.name ?? event.atNodeId}
+              </div>
+              <div className="text-xs text-[#5F6862] tabular-data mt-0.5">
+                {event.protocol} · t = {event.timeSec.toFixed(3)}s · {event.status}
+              </div>
             </div>
           </div>
           <button

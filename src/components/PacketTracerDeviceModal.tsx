@@ -5,6 +5,7 @@ import {
   Copy,
   FileText,
   Globe,
+  GripHorizontal,
   KeyRound,
   Network,
   Power,
@@ -115,6 +116,50 @@ export function PacketTracerDeviceModal({
   // Server DNS new record inputs
   const [newDnsDomain, setNewDnsDomain] = useState('');
   const [newDnsIp, setNewDnsIp] = useState('');
+
+  // Draggable window position so users can slide the device modal aside to watch the canvas
+  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
+  const [draggingWindow, setDraggingWindow] = useState(false);
+  const windowDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
+
+  useEffect(() => {
+    if (!draggingWindow) return;
+    const onMove = (ev: PointerEvent) => {
+      const start = windowDragRef.current;
+      if (!start) return;
+      const maxX = Math.max(220, window.innerWidth * 0.45);
+      const maxY = Math.max(160, window.innerHeight * 0.42);
+      const nextX = Math.max(-maxX, Math.min(maxX, start.origX + (ev.clientX - start.startX)));
+      const nextY = Math.max(-Math.max(110, window.innerHeight * 0.25), Math.min(maxY, start.origY + (ev.clientY - start.startY)));
+      setDragOffset({ x: nextX, y: nextY });
+    };
+    const onUp = () => {
+      windowDragRef.current = null;
+      setDraggingWindow(false);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, [draggingWindow]);
+
+  const handleTitleBarPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('button, select, input, a')) return;
+    e.preventDefault();
+    windowDragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: dragOffset.x,
+      origY: dragOffset.y,
+    };
+    setDraggingWindow(true);
+  };
 
   const consoleTarget = spec.hasDesktop ? findConsoleTarget(node, topology) : null;
   const sshTargetNode = sshSessionNodeId ? topology.nodes.find((n) => n.id === sshSessionNodeId) ?? null : null;
@@ -375,19 +420,27 @@ export function PacketTracerDeviceModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#161A17]/35 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 z-50 bg-[#161A17]/15 flex items-center justify-center p-3 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-label={`${node.name} device inspector`}
       onClick={onClose}
     >
       <div
-        className="studio-panel-elevated rounded-[18px] w-full max-w-3xl overflow-hidden bg-white"
+        className="studio-panel-elevated rounded-[18px] w-full max-w-3xl overflow-hidden bg-white shadow-2xl"
+        style={{ transform: `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0)` }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Light Packet Tracer Window Title Bar */}
-        <div className="px-5 py-3.5 bg-[#F7F7F3] border-b border-[#161A17]/[0.1] flex flex-wrap items-center justify-between gap-3">
+        {/* Light Packet Tracer Window Title Bar (draggable 1:1) */}
+        <div
+          onPointerDown={handleTitleBarPointerDown}
+          title="Drag title bar to move window"
+          className={`px-5 py-3.5 bg-[#F7F7F3] border-b border-[#161A17]/[0.1] flex flex-wrap items-center justify-between gap-3 select-none ${
+            draggingWindow ? 'cursor-grabbing' : 'cursor-grab'
+          }`}
+        >
           <div className="flex items-center gap-3 min-w-0">
+            <GripHorizontal className="w-4 h-4 text-[#8E9690] shrink-0 hidden sm:block" aria-hidden="true" />
             <CiscoDeviceArtwork modelId={node.modelId} powerOn={node.powerOn} size="sm" />
             <div className="min-w-0">
               <div className="font-display font-semibold text-sm text-[#161A17] truncate flex items-center gap-2">

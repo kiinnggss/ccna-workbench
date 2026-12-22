@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Cable,
@@ -14,6 +14,7 @@ import {
   MousePointer2,
   Pause,
   Play,
+  Plug,
   RotateCcw,
   Router,
   SkipBack,
@@ -27,7 +28,7 @@ import {
   createPtNode,
   evaluateLinkStatus,
   getCatalogItem,
-  getUsedPorts,
+  isPortCompatibleWithCable,
   PT_CABLE_CATALOG,
   PT_DEVICE_CATALOG,
   resolveAutoConnection,
@@ -51,6 +52,7 @@ import { CiscoDeviceArtwork } from './CiscoDeviceArtwork';
 import { InlineGlossaryText } from './InlineGlossaryText';
 import { PacketTracerDeviceModal } from './PacketTracerDeviceModal';
 import { PduInspectorModal } from './PduInspectorModal';
+import { CablePlugCursor, DevicePortBayPopover } from './PhysicalPortShapes';
 
 interface PacketTracerStudioProps {
   initialLabId?: string | null;
@@ -63,6 +65,52 @@ interface PacketTracerStudioProps {
 type ToolMode = 'select' | 'delete' | 'pdu';
 type SimMode = 'realtime' | 'simulation';
 type StudioExperience = 'guided' | 'sandbox';
+
+type ActiveDragState =
+  | {
+      kind: 'node';
+      nodeId: string;
+      startClientX: number;
+      startClientY: number;
+      startNodeX: number;
+      startNodeY: number;
+      moved: boolean;
+    }
+  | {
+      kind: 'tray-device';
+      modelId: PtDeviceModelId;
+      startClientX: number;
+      startClientY: number;
+      clientX: number;
+      clientY: number;
+      moved: boolean;
+    }
+  | {
+      kind: 'cable-drag';
+      cableType: PtCableType;
+      startClientX: number;
+      startClientY: number;
+      clientX: number;
+      clientY: number;
+      moved: boolean;
+      fromNodeId?: string;
+      fromPort?: string;
+      hoveredNodeId?: string;
+      hoveredPort?: string;
+      rewireOriginalLink?: PtLink;
+      rewireEndNodeId?: string;
+      rewireDetached?: boolean;
+    }
+  | {
+      kind: 'pdu-drag';
+      sourceNodeId?: string;
+      startClientX: number;
+      startClientY: number;
+      clientX: number;
+      clientY: number;
+      moved: boolean;
+      hoveredNodeId?: string;
+    };
 
 const DRAG_THRESHOLD_PX = 6;
 
@@ -153,9 +201,9 @@ function buildPlainJourneyStory(events: PtSimEvent[], nodes: PtNode[]): string |
     return `${hops} · Stopped: ${dropped.info}`;
   }
   if (delivered) {
-    return `Packet path: ${hops} · Delivered cleanly across the network.`;
+    return `Message delivered: ${hops} · Click the envelope to inspect all 7 OSI layers.`;
   }
-  return `Packet path: ${hops}`;
+  return `Message path: ${hops}`;
 }
 
 export function PacketTracerStudio({
@@ -178,9 +226,7 @@ export function PacketTracerStudio({
   const [showPortLabels, setShowPortLabels] = useState<boolean>(true);
   const [showAllSteps, setShowAllSteps] = useState<boolean>(false);
   const [showHint, setShowHint] = useState<boolean>(false);
-  const [trayExpanded, setTrayExpanded] = useState<boolean>(
-    !activeLab || activeLab.mode === 'build-from-scratch',
-  );
+  const [trayExpanded, setTrayExpanded] = useState<boolean>(true);
   const [statusMessage, setStatusMessage] = useState<string>('');
 
   // Bottom Cisco Packet Tracer Tray state
@@ -188,7 +234,13 @@ export function PacketTracerStudio({
   const [subCat, setSubCat] = useState<Exclude<PtSubCategory, 'end-devices' | 'cables'>>('routers');
   const [activeCable, setActiveCable] = useState<PtCableType | null>(null);
   const [pendingWire, setPendingWire] = useState<{ nodeId: string; port?: string } | null>(null);
-  const [portPicker, setPortPicker] = useState<{ nodeId: string; stage: 'from' | 'to' } | null>(null);
+  const [portBayNodeId, setPortBayNodeId] = useState<string | null>(null);
+  const [canvasCursorPx, setCanvasCursorPx] = useState<{ x: number; y: number } | null>(null);
+
+  // Unified 1:1 Pointer Drag Engine state
+  const [activeDrag, setActiveDrag] = useState<ActiveDragState | null>(null);
+  const activeDragRef = useRef<ActiveDragState | null>(null);
+  activeDragRef.current = activeDrag;
 
   // PDU & Simulation state
   const [pduSourceId, setPduSourceId] = useState<string | null>(null);
@@ -211,9 +263,11 @@ export function PacketTracerStudio({
   const [inspectNodeId, setInspectNodeId] = useState<string | null>(null);
   const [inspectEvent, setInspectEvent] = useState<PtSimEvent | null>(null);
 
-  // Real-pixel canvas dimensions via ResizeObserver (eliminates stretched SVG circles!)
+  // Real-pixel canvas dimensions via ResizeObserver
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const [canvasSize, setCanvasSize] = useState<{ w: number; h: number }>({ w: 960, h: 520 });
+  const topologyRef = useRef(topology);
+  topologyRef.current = topology;
 
   useEffect(() => {
     const el = canvasRef.current;
@@ -230,17 +284,6 @@ export function PacketTracerStudio({
     return () => ro.disconnect();
   }, [experience, simMode, trayExpanded]);
 
-  // 6px-threshold 1:1 Pointer Dragging
-  const dragRef = useRef<{
-    nodeId: string;
-    startClientX: number;
-    startClientY: number;
-    startNodeX: number;
-    startNodeY: number;
-    dragging: boolean;
-  } | null>(null);
-  const suppressNextClickRef = useRef(false);
-
   const loadLab = (labId: string) => {
     setSelectedLabId(labId);
     const lab = labId === 'sandbox' ? null : PT_GUIDED_LABS.find((l) => l.id === labId) ?? null;
@@ -251,12 +294,13 @@ export function PacketTracerStudio({
     setSimPlaying(false);
     setActiveCable(null);
     setPendingWire(null);
-    setPortPicker(null);
+    setPortBayNodeId(null);
     setPduSourceId(null);
     setInspectNodeId(null);
+    setActiveDrag(null);
     setShowHint(false);
     setShowAllSteps(false);
-    setTrayExpanded(!lab || lab.mode === 'build-from-scratch');
+    setTrayExpanded(true);
     setStatusMessage('');
   };
 
@@ -287,8 +331,10 @@ export function PacketTracerStudio({
     [simEvents, enabledFilters],
   );
 
+  // Smooth hop-by-hop packet envelope animation in BOTH Realtime (420ms) and Simulation (850ms)
   useEffect(() => {
     if (!simPlaying || filteredEvents.length === 0) return;
+    const stepMs = simMode === 'simulation' ? 850 : 420;
     const id = window.setInterval(() => {
       setSimStepIdx((prev) => {
         if (prev >= filteredEvents.length - 1) {
@@ -297,11 +343,10 @@ export function PacketTracerStudio({
         }
         return prev + 1;
       });
-    }, 850);
+    }, stepMs);
     return () => window.clearInterval(id);
-  }, [simPlaying, filteredEvents.length]);
+  }, [simPlaying, filteredEvents.length, simMode]);
 
-  // Active single guided step calculation
   const objectiveStates = useMemo(() => {
     if (!activeLab) return [];
     return activeLab.objectives.map((obj) => ({
@@ -315,66 +360,84 @@ export function PacketTracerStudio({
   const currentObjective = currentStepIndex >= 0 ? objectiveStates[currentStepIndex].obj : null;
   const allStepsDone = Boolean(activeLab && objectiveStates.length > 0 && currentStepIndex === -1);
 
-  // Automatically expand tray when the current guided step asks for cables or new devices
   useEffect(() => {
-    if (experience === 'sandbox') {
-      setTrayExpanded(true);
-      return;
-    }
     if (currentObjective?.focusTool === 'cable') {
       setTrayExpanded(true);
       setMainCat('connections');
     } else if (currentObjective?.focusTool === 'tray') {
       setTrayExpanded(true);
     }
-  }, [experience, currentObjective?.id, currentObjective?.focusTool]);
+  }, [currentObjective?.id, currentObjective?.focusTool]);
 
-  const handlePlaceDevice = (modelId: PtDeviceModelId) => {
+  const placeDeviceAt = useCallback((modelId: PtDeviceModelId, xPct?: number, yPct?: number) => {
     setActiveCable(null);
     setPendingWire(null);
-    setPortPicker(null);
+    setPortBayNodeId(null);
     setToolMode('select');
-    const offset = (topology.nodes.length % 6) * 8;
-    const newNode = createPtNode(modelId, 24 + offset, 36 + (topology.nodes.length % 3) * 18);
-    setTopology((prev) => ({ ...prev, nodes: [...prev.nodes, newNode] }));
-    setStatusMessage(`Placed ${newNode.name} on the workspace. Click it anytime to open Desktop or CLI.`);
-  };
+    setTopology((prev) => {
+      const offset = (prev.nodes.length % 6) * 8;
+      const x = xPct ?? 24 + offset;
+      const y = yPct ?? 36 + (prev.nodes.length % 3) * 18;
+      const newNode = createPtNode(modelId, x, y);
+      setStatusMessage(`Placed ${newNode.name}. Drag it to move, hover with a cable to plug ports, or click to open.`);
+      return { ...prev, nodes: [...prev.nodes, newNode] };
+    });
+  }, []);
 
   const handleLoadStarterOffice = () => {
     const built = PT_GUIDED_LABS[0].autoBuild();
     setTopology(built.topology);
-    setStatusMessage('Dropped starter Office LAN with Switch, 2 PCs, and Printer. Click any PC to open Desktop.');
+    setStatusMessage('Dropped starter Office LAN with Switch, 2 PCs, and Printer. Drag devices or cables freely.');
   };
 
-  const commitConnection = (
-    fromNodeId: string,
-    fromPort: string,
-    toNodeId: string,
-    toPort: string,
-    cable: Exclude<PtCableType, 'auto'>,
-  ) => {
-    const nodeA = topology.nodes.find((n) => n.id === fromNodeId);
-    const nodeB = topology.nodes.find((n) => n.id === toNodeId);
-    if (!nodeA || !nodeB) return;
-    const check = validateManualConnection(nodeA, fromPort, nodeB, toPort, cable);
-    if (!check.ok) {
-      setStatusMessage(check.error);
-      return;
+  const commitConnection = useCallback(
+    (
+      fromNodeId: string,
+      fromPort: string,
+      toNodeId: string,
+      toPort: string,
+      cable: Exclude<PtCableType, 'auto'>,
+    ) => {
+      const curTopo = topologyRef.current;
+      const nodeA = curTopo.nodes.find((n) => n.id === fromNodeId);
+      const nodeB = curTopo.nodes.find((n) => n.id === toNodeId);
+      if (!nodeA || !nodeB) return false;
+      const check = validateManualConnection(nodeA, fromPort, nodeB, toPort, cable);
+      if (!check.ok) {
+        setStatusMessage(check.error);
+        return false;
+      }
+      const newLink: PtLink = {
+        id: `link-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        fromNodeId,
+        fromPort,
+        toNodeId,
+        toPort,
+        cableType: cable,
+        clockRate: cable === 'serial-dce' ? 64000 : undefined,
+      };
+      setTopology((prev) => ({ ...prev, links: [...prev.links, newLink] }));
+      setPendingWire(null);
+      setPortBayNodeId(null);
+      setStatusMessage(
+        `Plugged ${cable} cable into ${nodeA.name} (${shortenPortName(fromPort)}) ↔ ${nodeB.name} (${shortenPortName(toPort)}).`,
+      );
+      return true;
+    },
+    [],
+  );
+
+  const fireTestMessage = useCallback((srcId: string, dstId: string) => {
+    const trace = simulatePduTrace(topologyRef.current, srcId, dstId, 'ICMP');
+    setSimEvents(trace.events);
+    setSimStepIdx(trace.events.length > 0 ? 0 : -1);
+    setStatusMessage(trace.summary);
+    setPduSourceId(null);
+    setToolMode('select');
+    if (trace.events.length > 0) {
+      setSimPlaying(true);
     }
-    const newLink: PtLink = {
-      id: `link-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-      fromNodeId,
-      fromPort,
-      toNodeId,
-      toPort,
-      cableType: cable,
-      clockRate: cable === 'serial-dce' ? 64000 : undefined,
-    };
-    setTopology((prev) => ({ ...prev, links: [...prev.links, newLink] }));
-    setPendingWire(null);
-    setPortPicker(null);
-    setStatusMessage(`Connected ${nodeA.name} ${shortenPortName(fromPort)} to ${nodeB.name} ${shortenPortName(toPort)}.`);
-  };
+  }, []);
 
   const handleAttachConsoleCable = (pcNodeId: string, targetNodeId: string) => {
     const pc = topology.nodes.find((n) => n.id === pcNodeId);
@@ -397,114 +460,458 @@ export function PacketTracerStudio({
         newLink,
       ],
     }));
-    setStatusMessage(`Plugged Console cable from ${pc.name} RS-232 to ${target.name} Console.`);
+    setStatusMessage(`Plugged Console cable into ${pc.name} RS-232 ↔ ${target.name} Console.`);
   };
 
-  const handleNodeClick = (node: PtNode) => {
-    if (toolMode === 'delete') {
-      setTopology((prev) => ({
-        ...prev,
-        nodes: prev.nodes.filter((n) => n.id !== node.id),
-        links: prev.links.filter((l) => l.fromNodeId !== node.id && l.toNodeId !== node.id),
-      }));
-      if (inspectNodeId === node.id) setInspectNodeId(null);
-      setStatusMessage(`Removed ${node.name} and its cables.`);
-      return;
-    }
+  const handlePortSelection = useCallback(
+    (nodeId: string, portName: string, cableOverride?: PtCableType) => {
+      const cable = cableOverride ?? activeCable;
+      if (!cable) return;
+      const curTopo = topologyRef.current;
+      const node = curTopo.nodes.find((n) => n.id === nodeId);
+      if (!node) return;
+      const portObj = node.ports.find((p) => p.name === portName);
+      if (!portObj) return;
 
-    if (toolMode === 'pdu') {
-      if (!pduSourceId) {
-        setPduSourceId(node.id);
-        setStatusMessage(`Packet starts at ${node.name}. Now click the destination device.`);
-      } else if (pduSourceId === node.id) {
-        setPduSourceId(null);
-        setStatusMessage('Cancelled packet selection.');
-      } else {
-        const trace = simulatePduTrace(topology, pduSourceId, node.id, 'ICMP');
-        setSimEvents(trace.events);
-        setSimStepIdx(trace.events.length > 0 ? 0 : -1);
-        setStatusMessage(trace.summary);
-        setPduSourceId(null);
-        setToolMode('select');
-        if (trace.events.length > 0 && simMode === 'simulation') {
-          setSimPlaying(true);
-        }
-      }
-      return;
-    }
-
-    if (activeCable) {
-      if (!pendingWire) {
-        if (activeCable === 'auto') {
-          setPendingWire({ nodeId: node.id });
-          setStatusMessage(`Wiring from ${node.name}. Click the second device to connect.`);
-        } else {
-          setPortPicker({ nodeId: node.id, stage: 'from' });
-        }
+      const compat = isPortCompatibleWithCable(portObj.media, cable);
+      if (!compat.ok) {
+        setStatusMessage(`${portName} does not accept ${cable}: ${compat.reason}.`);
         return;
       }
-      if (pendingWire.nodeId === node.id) {
+
+      if (!pendingWire) {
+        setPendingWire({ nodeId, port: portName });
+        setActiveCable(cable);
+        setPortBayNodeId(null);
+        setStatusMessage(
+          `Plugged end 1 into ${node.name} ${shortenPortName(portName)}. Move over another device to plug in end 2.`,
+        );
+        return;
+      }
+
+      if (pendingWire.nodeId === nodeId) {
         setPendingWire(null);
-        setPortPicker(null);
+        setPortBayNodeId(null);
         setStatusMessage('Cancelled cable connection.');
         return;
       }
-      if (activeCable === 'auto') {
-        const nodeA = topology.nodes.find((n) => n.id === pendingWire.nodeId);
+
+      if (cable === 'auto') {
+        const nodeA = curTopo.nodes.find((n) => n.id === pendingWire.nodeId);
         if (!nodeA) return;
-        const resolved = resolveAutoConnection(nodeA, node, topology.links);
+        const resolved = resolveAutoConnection(nodeA, node, curTopo.links);
         if (!resolved.ok) {
           setStatusMessage(resolved.error);
           setPendingWire(null);
           return;
         }
         commitConnection(nodeA.id, resolved.portA, node.id, resolved.portB, resolved.cableType);
-      } else {
-        setPortPicker({ nodeId: node.id, stage: 'to' });
+        return;
       }
-      return;
-    }
 
-    setInspectNodeId(node.id);
-  };
+      if (pendingWire.port) {
+        commitConnection(pendingWire.nodeId, pendingWire.port, nodeId, portName, cable);
+      }
+    },
+    [activeCable, pendingWire, commitConnection],
+  );
 
-  const handleNodePointerDown = (e: React.PointerEvent, node: PtNode) => {
-    if (e.button !== 0 || toolMode !== 'select' || activeCable) return;
-    dragRef.current = {
-      nodeId: node.id,
-      startClientX: e.clientX,
-      startClientY: e.clientY,
-      startNodeX: node.x,
-      startNodeY: node.y,
-      dragging: false,
+  const handleNodeClick = useCallback(
+    (node: PtNode) => {
+      if (toolMode === 'delete') {
+        setTopology((prev) => ({
+          ...prev,
+          nodes: prev.nodes.filter((n) => n.id !== node.id),
+          links: prev.links.filter((l) => l.fromNodeId !== node.id && l.toNodeId !== node.id),
+        }));
+        if (inspectNodeId === node.id) setInspectNodeId(null);
+        if (portBayNodeId === node.id) setPortBayNodeId(null);
+        setStatusMessage(`Removed ${node.name} and its cables.`);
+        return;
+      }
+
+      if (toolMode === 'pdu') {
+        if (!pduSourceId) {
+          setPduSourceId(node.id);
+          setStatusMessage(`Message starts at ${node.name}. Click destination device to send.`);
+        } else if (pduSourceId === node.id) {
+          setPduSourceId(null);
+          setStatusMessage('Cancelled message selection.');
+        } else {
+          fireTestMessage(pduSourceId, node.id);
+        }
+        return;
+      }
+
+      if (activeCable) {
+        if (activeCable === 'auto') {
+          if (!pendingWire) {
+            setPendingWire({ nodeId: node.id });
+            setStatusMessage(`Auto-cable started on ${node.name}. Click destination device to connect.`);
+          } else if (pendingWire.nodeId === node.id) {
+            setPendingWire(null);
+            setStatusMessage('Cancelled cable connection.');
+          } else {
+            const nodeA = topologyRef.current.nodes.find((n) => n.id === pendingWire.nodeId);
+            if (!nodeA) return;
+            const resolved = resolveAutoConnection(nodeA, node, topologyRef.current.links);
+            if (!resolved.ok) {
+              setStatusMessage(resolved.error);
+              setPendingWire(null);
+              return;
+            }
+            commitConnection(nodeA.id, resolved.portA, node.id, resolved.portB, resolved.cableType);
+          }
+          return;
+        }
+        // Manual cable: open the exact physical port shapes bay on this device
+        setPortBayNodeId((cur) => (cur === node.id ? null : node.id));
+        return;
+      }
+
+      // Default: open Packet Tracer Device Window immediately
+      setPortBayNodeId(null);
+      setInspectNodeId(node.id);
+    },
+    [toolMode, pduSourceId, activeCable, pendingWire, inspectNodeId, portBayNodeId, fireTestMessage, commitConnection],
+  );
+
+  // Grab an existing plugged cable end right off a device port to drag & re-plug or unplug!
+  const handleStartRewireLink = useCallback(
+    (link: PtLink, unpluggedEnd: 'from' | 'to', clientX: number, clientY: number, detachImmediately = true) => {
+      const anchoredNodeId = unpluggedEnd === 'from' ? link.toNodeId : link.fromNodeId;
+      const anchoredPort = unpluggedEnd === 'from' ? link.toPort : link.fromPort;
+      const unpluggedNodeId = unpluggedEnd === 'from' ? link.fromNodeId : link.toNodeId;
+      const unpluggedPortName = unpluggedEnd === 'from' ? link.fromPort : link.toPort;
+
+      if (detachImmediately) {
+        setTopology((prev) => ({
+          ...prev,
+          links: prev.links.filter((l) => l.id !== link.id),
+        }));
+        setPortBayNodeId(null);
+        setActiveCable(link.cableType);
+        setPendingWire({ nodeId: anchoredNodeId, port: anchoredPort });
+        setStatusMessage(
+          `Unplugged ${shortenPortName(unpluggedPortName)}. Drop into any compatible port shape or release in empty space to unplug.`,
+        );
+      }
+
+      setActiveDrag({
+        kind: 'cable-drag',
+        cableType: link.cableType,
+        startClientX: clientX,
+        startClientY: clientY,
+        clientX,
+        clientY,
+        moved: detachImmediately,
+        fromNodeId: anchoredNodeId,
+        fromPort: anchoredPort,
+        rewireOriginalLink: link,
+        rewireEndNodeId: unpluggedNodeId,
+        rewireDetached: detachImmediately,
+      });
+    },
+    [],
+  );
+
+  // Global window pointer move & pointer up for seamless 1:1 dragging across tray -> canvas -> ports!
+  useEffect(() => {
+    if (!activeDrag) return;
+
+    const findHoverTargets = (clientX: number, clientY: number) => {
+      const els = document.elementsFromPoint(clientX, clientY);
+      let dropNode: string | undefined;
+      let dropPort: string | undefined;
+      let canvasNode: string | undefined;
+      let insidePortBayNode: string | undefined;
+
+      for (const el of els) {
+        if (!(el instanceof HTMLElement)) continue;
+        if (!dropPort && el.dataset.dropPort && el.dataset.dropNode) {
+          dropNode = el.dataset.dropNode;
+          dropPort = el.dataset.dropPort;
+        }
+        if (!canvasNode && el.dataset.canvasNode) {
+          canvasNode = el.dataset.canvasNode;
+        }
+        if (!insidePortBayNode && el.dataset.portBayNode) {
+          insidePortBayNode = el.dataset.portBayNode;
+        }
+      }
+      return { dropNode, dropPort, canvasNode, insidePortBayNode };
     };
-  };
 
-  const handleCanvasPointerMove = (e: React.PointerEvent) => {
-    const drag = dragRef.current;
-    if (!drag || !canvasRef.current) return;
-    const dx = e.clientX - drag.startClientX;
-    const dy = e.clientY - drag.startClientY;
-    if (!drag.dragging && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
-    drag.dragging = true;
+    const onPointerMove = (e: PointerEvent) => {
+      const drag = activeDragRef.current;
+      if (!drag) return;
+      const dx = e.clientX - drag.startClientX;
+      const dy = e.clientY - drag.startClientY;
+      const moved = drag.moved || Math.hypot(dx, dy) >= DRAG_THRESHOLD_PX;
+
+      if (canvasRef.current) {
+        const rect = canvasRef.current.getBoundingClientRect();
+        if (
+          e.clientX >= rect.left &&
+          e.clientX <= rect.right &&
+          e.clientY >= rect.top &&
+          e.clientY <= rect.bottom
+        ) {
+          setCanvasCursorPx({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+        }
+      }
+
+      if (drag.kind === 'node') {
+        if (!moved || !canvasRef.current) return;
+        const rect = canvasRef.current.getBoundingClientRect();
+        const x = Math.max(8, Math.min(92, drag.startNodeX + (dx / rect.width) * 100));
+        const y = Math.max(14, Math.min(86, drag.startNodeY + (dy / rect.height) * 100));
+        setTopology((prev) => ({
+          ...prev,
+          nodes: prev.nodes.map((n) => (n.id === drag.nodeId ? { ...n, x, y } : n)),
+        }));
+        setActiveDrag({ ...drag, moved: true });
+        return;
+      }
+
+      if (drag.kind === 'tray-device') {
+        setActiveDrag({ ...drag, clientX: e.clientX, clientY: e.clientY, moved });
+        return;
+      }
+
+      if (drag.kind === 'cable-drag') {
+        let detached = drag.rewireDetached ?? false;
+        if (moved && drag.rewireOriginalLink && !detached) {
+          detached = true;
+          const orig = drag.rewireOriginalLink;
+          setTopology((prev) => ({
+            ...prev,
+            links: prev.links.filter((l) => l.id !== orig.id),
+          }));
+          setPortBayNodeId(null);
+          setActiveCable(orig.cableType);
+          if (drag.fromNodeId && drag.fromPort) {
+            setPendingWire({ nodeId: drag.fromNodeId, port: drag.fromPort });
+          }
+          setStatusMessage('Pulled cable plug out. Drop onto any matching port shape, or release in open space to unplug.');
+        }
+
+        const hits = findHoverTargets(e.clientX, e.clientY);
+        const hoveredNode = hits.dropNode ?? hits.canvasNode ?? hits.insidePortBayNode;
+        // Automatically open the physical port bay showing exact port shapes when hovering a device!
+        if (moved && drag.cableType !== 'auto' && hoveredNode && hoveredNode !== drag.fromNodeId) {
+          setPortBayNodeId(hoveredNode);
+        }
+        setActiveDrag({
+          ...drag,
+          clientX: e.clientX,
+          clientY: e.clientY,
+          moved,
+          hoveredNodeId: hoveredNode,
+          hoveredPort: hits.dropPort,
+          rewireDetached: detached,
+        });
+        return;
+      }
+
+      if (drag.kind === 'pdu-drag') {
+        const hits = findHoverTargets(e.clientX, e.clientY);
+        setActiveDrag({
+          ...drag,
+          clientX: e.clientX,
+          clientY: e.clientY,
+          moved,
+          hoveredNodeId: hits.canvasNode,
+        });
+      }
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      const drag = activeDragRef.current;
+      if (!drag) return;
+      setActiveDrag(null);
+
+      if (drag.kind === 'node') {
+        if (!drag.moved) {
+          const node = topologyRef.current.nodes.find((n) => n.id === drag.nodeId);
+          if (node) handleNodeClick(node);
+        }
+        return;
+      }
+
+      if (drag.kind === 'tray-device') {
+        if (!drag.moved) {
+          placeDeviceAt(drag.modelId);
+          return;
+        }
+        if (canvasRef.current) {
+          const rect = canvasRef.current.getBoundingClientRect();
+          if (
+            e.clientX >= rect.left &&
+            e.clientX <= rect.right &&
+            e.clientY >= rect.top &&
+            e.clientY <= rect.bottom
+          ) {
+            const xPct = Math.max(8, Math.min(92, ((e.clientX - rect.left) / rect.width) * 100));
+            const yPct = Math.max(14, Math.min(86, ((e.clientY - rect.top) / rect.height) * 100));
+            placeDeviceAt(drag.modelId, xPct, yPct);
+          }
+        }
+        return;
+      }
+
+      if (drag.kind === 'cable-drag') {
+        if (!drag.moved && drag.rewireOriginalLink && !drag.rewireDetached) {
+          // Simple click on a canvas port handle opens that device's exact physical port bay without unplugging
+          if (drag.rewireEndNodeId) {
+            setPortBayNodeId((cur) => (cur === drag.rewireEndNodeId ? null : drag.rewireEndNodeId ?? null));
+          }
+          return;
+        }
+
+        if (!drag.moved && !drag.fromNodeId) {
+          // Simple click on cable button toggles click-to-wire mode
+          setActiveCable((cur) => (cur === drag.cableType ? null : drag.cableType));
+          setPendingWire(null);
+          setPortBayNodeId(null);
+          setToolMode('select');
+          return;
+        }
+
+        const hits = findHoverTargets(e.clientX, e.clientY);
+
+        // Case A: Dropped directly onto a specific physical port shape inside DevicePortBayPopover!
+        if (hits.dropNode && hits.dropPort) {
+          if (!drag.fromNodeId) {
+            // Plugged End 1 -> anchor it and keep activeCable on so user plugs End 2 next!
+            const targetNode = topologyRef.current.nodes.find((n) => n.id === hits.dropNode);
+            const portObj = targetNode?.ports.find((p) => p.name === hits.dropPort);
+            if (targetNode && portObj && isPortCompatibleWithCable(portObj.media, drag.cableType).ok) {
+              setActiveCable(drag.cableType);
+              setPendingWire({ nodeId: hits.dropNode, port: hits.dropPort });
+              setPortBayNodeId(null);
+              setToolMode('select');
+              setStatusMessage(
+                `Plugged end 1 into ${targetNode.name} ${shortenPortName(hits.dropPort)}. Now move over the destination device and click or drop onto its port.`,
+              );
+            } else {
+              setStatusMessage('That port shape does not match this cable type.');
+            }
+          } else if (drag.fromPort && drag.fromNodeId !== hits.dropNode && drag.cableType !== 'auto') {
+            commitConnection(drag.fromNodeId, drag.fromPort, hits.dropNode, hits.dropPort, drag.cableType);
+            setActiveCable(null);
+          }
+          return;
+        }
+
+        // Case B: Dropped directly on a device node
+        if (hits.canvasNode) {
+          const targetNode = topologyRef.current.nodes.find((n) => n.id === hits.canvasNode);
+          if (!targetNode) return;
+
+          if (drag.cableType === 'auto') {
+            if (!drag.fromNodeId) {
+              setActiveCable('auto');
+              setPendingWire({ nodeId: targetNode.id });
+              setStatusMessage(`Auto-cable attached to ${targetNode.name}. Click destination device to finish.`);
+            } else if (drag.fromNodeId !== targetNode.id) {
+              const nodeA = topologyRef.current.nodes.find((n) => n.id === drag.fromNodeId);
+              if (nodeA) {
+                const resolved = resolveAutoConnection(nodeA, targetNode, topologyRef.current.links);
+                if (resolved.ok) {
+                  commitConnection(nodeA.id, resolved.portA, targetNode.id, resolved.portB, resolved.cableType);
+                } else {
+                  setStatusMessage(resolved.error);
+                }
+              }
+              setPendingWire(null);
+              setActiveCable(null);
+            }
+            return;
+          }
+
+          // For manual cables: keep the exact physical port bay open on the target device so user can click the port!
+          setActiveCable(drag.cableType);
+          if (drag.fromNodeId && drag.fromPort) {
+            setPendingWire({ nodeId: drag.fromNodeId, port: drag.fromPort });
+          }
+          setPortBayNodeId(targetNode.id);
+          setStatusMessage(
+            `Choose the exact port shape on ${targetNode.name} to plug in ${PT_CABLE_CATALOG.find((c) => c.id === drag.cableType)?.shortName}.`,
+          );
+          return;
+        }
+
+        // Case C: Released in open canvas space while rewiring -> cleanly unplugged!
+        if (drag.rewireOriginalLink) {
+          setPendingWire(null);
+          setActiveCable(null);
+          setPortBayNodeId(null);
+          setStatusMessage('Cable unplugged.');
+        }
+        return;
+      }
+
+      if (drag.kind === 'pdu-drag') {
+        const hits = findHoverTargets(e.clientX, e.clientY);
+        if (!drag.moved) {
+          if (drag.sourceNodeId) {
+            // Clicked the resting message envelope -> inspect 7-layer OSI PDU!
+            const targetEv = filteredEvents[simStepIdx] ?? simEvents[simEvents.length - 1] ?? null;
+            if (targetEv) setInspectEvent(targetEv);
+          } else {
+            // Clicked the left-rail PDU tool -> toggle click-to-send mode
+            setToolMode((cur) => (cur === 'pdu' ? 'select' : 'pdu'));
+            setActiveCable(null);
+            setPendingWire(null);
+            setPortBayNodeId(null);
+            setPduSourceId(null);
+          }
+          return;
+        }
+
+        if (hits.canvasNode) {
+          if (drag.sourceNodeId && drag.sourceNodeId !== hits.canvasNode) {
+            fireTestMessage(drag.sourceNodeId, hits.canvasNode);
+          } else {
+            setToolMode('pdu');
+            setPduSourceId(hits.canvasNode);
+            const nm = topologyRef.current.nodes.find((n) => n.id === hits.canvasNode)?.name ?? hits.canvasNode;
+            setStatusMessage(`Message placed on ${nm}. Now click the destination device to send it.`);
+          }
+        }
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+    };
+  }, [activeDrag, handleNodeClick, placeDeviceAt, commitConnection, fireTestMessage, filteredEvents, simStepIdx, simEvents]);
+
+  // Also track cursor inside canvas when carrying an anchored cable or draft message so live wire & port bay follow smoothly!
+  const handleCanvasHoverMove = (e: React.PointerEvent) => {
+    if (!canvasRef.current) return;
+    if (!pendingWire && !pduSourceId) return;
     const rect = canvasRef.current.getBoundingClientRect();
-    const x = Math.max(8, Math.min(92, drag.startNodeX + (dx / rect.width) * 100));
-    const y = Math.max(14, Math.min(86, drag.startNodeY + (dy / rect.height) * 100));
-    setTopology((prev) => ({
-      ...prev,
-      nodes: prev.nodes.map((n) => (n.id === drag.nodeId ? { ...n, x, y } : n)),
-    }));
-  };
+    setCanvasCursorPx({ x: e.clientX - rect.left, y: e.clientY - rect.top });
 
-  const handleCanvasPointerUp = () => {
-    const drag = dragRef.current;
-    if (drag?.dragging) {
-      suppressNextClickRef.current = true;
-      window.setTimeout(() => {
-        suppressNextClickRef.current = false;
-      }, 40);
+    // Auto-reveal exact physical port shapes when carrying end 2 of a manual cable over another device
+    if (pendingWire && activeCable && activeCable !== 'auto' && !activeDrag) {
+      const els = document.elementsFromPoint(e.clientX, e.clientY);
+      for (const el of els) {
+        if (!(el instanceof HTMLElement)) continue;
+        const hoveredId = el.dataset.canvasNode ?? el.dataset.portBayNode;
+        if (hoveredId && hoveredId !== pendingWire.nodeId) {
+          if (portBayNodeId !== hoveredId) setPortBayNodeId(hoveredId);
+          break;
+        }
+      }
     }
-    dragRef.current = null;
   };
 
   const handleAutoBuildLab = () => {
@@ -520,9 +927,10 @@ export function PacketTracerStudio({
       );
       setSimEvents(trace.events);
       setSimStepIdx(trace.events.length > 0 ? 0 : -1);
+      setSimPlaying(trace.events.length > 0);
       setStatusMessage(trace.summary);
     } else {
-      setStatusMessage(`Loaded working solution for ${activeLab.title}. Click any device to explore how it works.`);
+      setStatusMessage(`Loaded working solution for ${activeLab.title}. Click any device or drag its ports to explore.`);
     }
   };
 
@@ -539,7 +947,36 @@ export function PacketTracerStudio({
   const currentSimEvent = simStepIdx >= 0 ? filteredEvents[simStepIdx] ?? null : null;
   const envelopeNode = currentSimEvent ? topology.nodes.find((n) => n.id === currentSimEvent.atNodeId) : null;
   const inspectNode = inspectNodeId ? topology.nodes.find((n) => n.id === inspectNodeId) ?? null : null;
+  const portBayNode = portBayNodeId ? topology.nodes.find((n) => n.id === portBayNodeId) ?? null : null;
   const journeyStory = useMemo(() => buildPlainJourneyStory(simEvents, topology.nodes), [simEvents, topology.nodes]);
+
+  // Live rubber-band cable origin when dragging or anchoring end 1
+  const liveWireOriginNodeId =
+    (activeDrag?.kind === 'cable-drag' ? activeDrag.fromNodeId : undefined) ?? pendingWire?.nodeId;
+  const liveWireOriginNode = liveWireOriginNodeId
+    ? topology.nodes.find((n) => n.id === liveWireOriginNodeId) ?? null
+    : null;
+  const liveWireCableType =
+    (activeDrag?.kind === 'cable-drag' ? activeDrag.cableType : undefined) ?? activeCable;
+  const liveWireColor = PT_CABLE_CATALOG.find((c) => c.id === liveWireCableType)?.color ?? '#0C6E52';
+
+  // Live tray drop target indicator on canvas
+  const trayDropPreview = useMemo(() => {
+    if (activeDrag?.kind !== 'tray-device' || !activeDrag.moved || !canvasRef.current) return null;
+    const rect = canvasRef.current.getBoundingClientRect();
+    if (
+      activeDrag.clientX < rect.left ||
+      activeDrag.clientX > rect.right ||
+      activeDrag.clientY < rect.top ||
+      activeDrag.clientY > rect.bottom
+    ) {
+      return null;
+    }
+    return {
+      xPct: Math.max(8, Math.min(92, ((activeDrag.clientX - rect.left) / rect.width) * 100)),
+      yPct: Math.max(14, Math.min(86, ((activeDrag.clientY - rect.top) / rect.height) * 100)),
+    };
+  }, [activeDrag]);
 
   const visibleTrayDevices =
     mainCat === 'network'
@@ -608,7 +1045,6 @@ export function PacketTracerStudio({
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Realtime vs Simulation Segmented Control */}
             <div className="inline-flex items-center rounded-[8px] bg-[#EFEFEA] border border-[#161A17]/[0.1] p-0.5 text-xs">
               {(
                 [
@@ -650,7 +1086,7 @@ export function PacketTracerStudio({
           </div>
         </div>
 
-        {/* 2. Main Split Workspace: Single-Step Guided Coach + Full-Bleed Canvas + Optional Simulation Drawer */}
+        {/* 2. Main Split Workspace */}
         <div className="grid lg:grid-cols-12 min-h-[520px] sm:min-h-[560px]">
           {/* Left Single-Step Guided Coach Panel */}
           {showGuidedRail && activeLab && (
@@ -679,7 +1115,6 @@ export function PacketTracerStudio({
                   </p>
                 </div>
 
-                {/* Active Single Step Spotlight */}
                 {allStepsDone ? (
                   <div className="p-4 rounded-[12px] bg-[#ECFDF3] border border-[#86EFAC] space-y-2 confirm-once">
                     <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#166534]">
@@ -687,7 +1122,7 @@ export function PacketTracerStudio({
                       Lab complete
                     </div>
                     <p className="text-xs text-[#166534] leading-relaxed">
-                      Every step in this lab passed. Click any device to keep experimenting, switch to Simulation mode to inspect packets layer by layer, or move to the next lab.
+                      Every step in this lab passed. Keep dragging cables, inspecting port shapes, or clicking messages to see all 7 OSI layers.
                     </p>
                   </div>
                 ) : (
@@ -731,7 +1166,6 @@ export function PacketTracerStudio({
                   )
                 )}
 
-                {/* Collapsible Full Step Checklist */}
                 <div>
                   <button
                     type="button"
@@ -776,7 +1210,7 @@ export function PacketTracerStudio({
             </aside>
           )}
 
-          {/* Center Full-Bleed Crisp White Dot-Matrix Drafting Sheet */}
+          {/* Center Full-Bleed White Dot-Matrix Drafting Canvas */}
           <div
             className={`${
               showGuidedRail && simMode === 'simulation'
@@ -788,59 +1222,94 @@ export function PacketTracerStudio({
           >
             <div
               ref={canvasRef}
-              onPointerMove={handleCanvasPointerMove}
-              onPointerUp={handleCanvasPointerUp}
-              onPointerLeave={handleCanvasPointerUp}
-              className="dot-canvas relative flex-1 min-h-[460px] sm:min-h-[540px] overflow-hidden select-none"
+              onPointerMove={handleCanvasHoverMove}
+              onClick={() => setPortBayNodeId(null)}
+              className={`dot-canvas relative flex-1 min-h-[460px] sm:min-h-[540px] overflow-hidden select-none transition-shadow ${
+                trayDropPreview ? 'ring-2 ring-inset ring-[#0C6E52]/60' : ''
+              }`}
             >
-              {/* Floating Slim Vertical Left Tool Rail */}
+              {/* Floating Slim Vertical Left Tool Rail (with Draggable Message Envelope!) */}
               <div
                 aria-label="Canvas tools"
+                onClick={(e) => e.stopPropagation()}
                 className="absolute left-3 top-1/2 -translate-y-1/2 z-30 bg-white/95 backdrop-blur-md border border-[#161A17]/[0.12] rounded-[12px] p-1.5 shadow-sm flex flex-col gap-1"
               >
-                {(
-                  [
-                    ['select', 'Select or open device', MousePointer2],
-                    ['pdu', 'Send test packet', Mail],
-                    ['delete', 'Delete device or cable', Trash2],
-                  ] as [ToolMode, string, typeof MousePointer2][]
-                ).map(([mode, title, Icon]) => {
-                  const active = toolMode === mode && !activeCable;
-                  const beacon = showGuidedRail && currentObjective?.focusTool === mode && !active;
-                  return (
-                    <button
-                      key={mode}
-                      type="button"
-                      title={title}
-                      aria-label={title}
-                      onClick={() => {
-                        setToolMode(mode);
-                        setActiveCable(null);
-                        setPendingWire(null);
-                        setPortPicker(null);
-                        setPduSourceId(null);
-                      }}
-                      className={`p-2 rounded-[8px] transition-colors ${
-                        active
-                          ? 'bg-[#0C6E52] text-white shadow-sm'
-                          : 'text-[#434B46] hover:bg-[#F7F7F3] hover:text-[#161A17]'
-                      } ${beacon ? 'beacon-ring ring-1 ring-[#0C6E52]' : ''}`}
-                    >
-                      <Icon className="w-4 h-4" />
-                    </button>
-                  );
-                })}
+                <button
+                  type="button"
+                  title="Select, drag, or open device"
+                  aria-label="Select, drag, or open device"
+                  onClick={() => {
+                    setToolMode('select');
+                    setActiveCable(null);
+                    setPendingWire(null);
+                    setPortBayNodeId(null);
+                    setPduSourceId(null);
+                  }}
+                  className={`p-2 rounded-[8px] transition-colors ${
+                    toolMode === 'select' && !activeCable
+                      ? 'bg-[#0C6E52] text-white shadow-sm'
+                      : 'text-[#434B46] hover:bg-[#F7F7F3] hover:text-[#161A17]'
+                  }`}
+                >
+                  <MousePointer2 className="w-4 h-4" />
+                </button>
+
+                {/* Click OR Drag Message Envelope onto any device! */}
+                <button
+                  type="button"
+                  title="Drag or click to send a message packet"
+                  aria-label="Drag or click to send a message packet"
+                  onPointerDown={(e) => {
+                    if (e.button !== 0) return;
+                    e.preventDefault();
+                    setActiveDrag({
+                      kind: 'pdu-drag',
+                      startClientX: e.clientX,
+                      startClientY: e.clientY,
+                      clientX: e.clientX,
+                      clientY: e.clientY,
+                      moved: false,
+                    });
+                  }}
+                  className={`p-2 rounded-[8px] transition-colors cursor-grab active:cursor-grabbing ${
+                    toolMode === 'pdu'
+                      ? 'bg-[#0C6E52] text-white shadow-sm'
+                      : 'text-[#434B46] hover:bg-[#F7F7F3] hover:text-[#161A17]'
+                  } ${showGuidedRail && currentObjective?.focusTool === 'pdu' && toolMode !== 'pdu' ? 'beacon-ring ring-1 ring-[#0C6E52]' : ''}`}
+                >
+                  <Mail className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  title="Delete device or cable"
+                  aria-label="Delete device or cable"
+                  onClick={() => {
+                    setToolMode('delete');
+                    setActiveCable(null);
+                    setPendingWire(null);
+                    setPortBayNodeId(null);
+                    setPduSourceId(null);
+                  }}
+                  className={`p-2 rounded-[8px] transition-colors ${
+                    toolMode === 'delete'
+                      ? 'bg-[#DC2626] text-white shadow-sm'
+                      : 'text-[#434B46] hover:bg-[#F7F7F3] hover:text-[#161A17]'
+                  }`}
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
 
                 <div className="h-[1px] bg-[#161A17]/[0.09] my-0.5" aria-hidden="true" />
 
                 <button
                   type="button"
-                  title="Wire a cable"
-                  aria-label="Wire a cable"
+                  title="Open Cables to drag and plug into ports"
+                  aria-label="Open Cables to drag and plug into ports"
                   onClick={() => {
                     setMainCat('connections');
                     setTrayExpanded(true);
-                    setActiveCable((prev) => (prev ? null : 'auto'));
+                    setActiveCable((prev) => (prev ? null : 'straight'));
                     setToolMode('select');
                   }}
                   className={`p-2 rounded-[8px] transition-colors ${
@@ -854,8 +1323,8 @@ export function PacketTracerStudio({
 
                 <button
                   type="button"
-                  title={showPortLabels ? 'Hide port labels' : 'Show port labels'}
-                  aria-label="Toggle port labels"
+                  title={showPortLabels ? 'Hide port handles' : 'Show port handles'}
+                  aria-label="Toggle port handles"
                   onClick={() => setShowPortLabels((v) => !v)}
                   className={`p-2 rounded-[8px] transition-colors ${
                     showPortLabels
@@ -867,16 +1336,19 @@ export function PacketTracerStudio({
                 </button>
               </div>
 
-              {/* Active Mode Pill (only appears when wiring or picking PDU destination) */}
+              {/* Active Wiring / PDU / Delete Pill */}
               {(activeCable || toolMode === 'pdu' || toolMode === 'delete') && (
-                <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 px-3.5 py-1.5 rounded-full bg-[#161A17] text-white text-xs font-medium shadow-md flex items-center gap-2.5">
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute top-3 left-1/2 -translate-x-1/2 z-30 px-3.5 py-1.5 rounded-full bg-[#161A17] text-white text-xs font-medium shadow-md flex items-center gap-2.5"
+                >
                   <span>
                     {activeCable
-                      ? `${PT_CABLE_CATALOG.find((c) => c.id === activeCable)?.name}: ${pendingWire ? 'click destination device' : 'click first device'}`
+                      ? `${PT_CABLE_CATALOG.find((c) => c.id === activeCable)?.name}: ${pendingWire ? 'pick or drop onto destination port' : 'click or drag onto first device port'}`
                       : toolMode === 'pdu'
                         ? pduSourceId
-                          ? 'Click destination device to send test packet'
-                          : 'Click source device to send test packet'
+                          ? 'Click destination device to deliver message'
+                          : 'Click or drag message onto source device'
                         : 'Delete mode: click any device or cable to remove'}
                   </span>
                   <button
@@ -884,7 +1356,7 @@ export function PacketTracerStudio({
                     onClick={() => {
                       setActiveCable(null);
                       setPendingWire(null);
-                      setPortPicker(null);
+                      setPortBayNodeId(null);
                       setPduSourceId(null);
                       setToolMode('select');
                     }}
@@ -917,17 +1389,28 @@ export function PacketTracerStudio({
                 );
               })}
 
+              {/* Tray Drag Drop Target Ring */}
+              {trayDropPreview && (
+                <div
+                  style={{ left: `${trayDropPreview.xPct}%`, top: `${trayDropPreview.yPct}%` }}
+                  className="absolute -translate-x-1/2 -translate-y-1/2 z-10 w-16 h-16 rounded-2xl border-2 border-dashed border-[#0C6E52] bg-[#E7F5EF]/50 pointer-events-none"
+                />
+              )}
+
               {/* Empty State Guidance */}
               {topology.nodes.length === 0 && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 z-10">
-                  <div className="text-sm font-semibold text-[#161A17]">Clean drafting sheet</div>
-                  <p className="text-xs text-[#5F6862] mt-1 max-w-[44ch] leading-relaxed">
-                    Pick a Switch, Router, PC, or Printer from the bottom drawer to place it here, or load a ready-made office network in one tap.
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 z-10 pointer-events-none">
+                  <div className="text-sm font-semibold text-[#161A17]">Drag hardware straight onto this sheet</div>
+                  <p className="text-xs text-[#5F6862] mt-1 max-w-[46ch] leading-relaxed">
+                    Drag any Router, Switch, Desktop PC, Laptop, or Printer out of the bottom drawer onto the dot grid, then drag a cable onto a device to see its exact port shapes and plug it in.
                   </p>
-                  <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                  <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5 pointer-events-auto">
                     <button
                       type="button"
-                      onClick={handleLoadStarterOffice}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleLoadStarterOffice();
+                      }}
                       className="cta-primary px-4 py-2 rounded-[9px] text-xs font-semibold"
                     >
                       Drop starter Office LAN
@@ -935,7 +1418,10 @@ export function PacketTracerStudio({
                     {activeLab && (
                       <button
                         type="button"
-                        onClick={handleAutoBuildLab}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleAutoBuildLab();
+                        }}
                         className="btn-surface px-4 py-2 rounded-[9px] text-xs font-medium"
                       >
                         Show working solution
@@ -945,7 +1431,7 @@ export function PacketTracerStudio({
                 </div>
               )}
 
-              {/* Pixel-Exact SVG Cables, True Round Link LEDs & Port Labels */}
+              {/* Pixel-Exact SVG Cables + Live Rubber-Band Wire */}
               <svg
                 className="absolute inset-0 w-full h-full pointer-events-none z-10"
                 viewBox={`0 0 ${canvasSize.w} ${canvasSize.h}`}
@@ -964,7 +1450,6 @@ export function PacketTracerStudio({
                   const status = evaluateLinkStatus(link, topology.nodes);
                   const d = buildPixelWirePath(x1, y1, x2, y2);
 
-                  // Place true round/crisp LEDs 46px away from node centers
                   const ledA = pointAlongLine(x1, y1, x2, y2, 46);
                   const ledB = pointAlongLine(x2, y2, x1, y1, 46);
                   const statusColor = (st: string) =>
@@ -976,8 +1461,8 @@ export function PacketTracerStudio({
                         d={d}
                         fill="none"
                         stroke={cableSpec?.color ?? '#1C201E'}
-                        strokeOpacity={status.fromStatus === 'up' ? 0.82 : 0.4}
-                        strokeWidth={link.cableType === 'console' ? 2 : 2.25}
+                        strokeOpacity={status.fromStatus === 'up' ? 0.84 : 0.42}
+                        strokeWidth={link.cableType === 'console' ? 2.1 : 2.35}
                         strokeLinecap="round"
                         strokeLinejoin="round"
                         strokeDasharray={cableSpec?.dashed ? '6 5' : undefined}
@@ -992,7 +1477,6 @@ export function PacketTracerStudio({
                           className="packet-wire"
                         />
                       )}
-                      {/* Crisp True-Circle Link LEDs */}
                       <circle
                         cx={ledA.x}
                         cy={ledA.y}
@@ -1009,34 +1493,91 @@ export function PacketTracerStudio({
                         stroke="#FFFFFF"
                         strokeWidth={2}
                       />
-                      {showPortLabels && (
-                        <>
-                          <text
-                            x={ledA.x}
-                            y={ledA.y - 10}
-                            textAnchor="middle"
-                            fontSize="9.5"
-                            fontFamily="JetBrains Mono, monospace"
-                            fill="#434B46"
-                          >
-                            {shortenPortName(link.fromPort)}
-                          </text>
-                          <text
-                            x={ledB.x}
-                            y={ledB.y - 10}
-                            textAnchor="middle"
-                            fontSize="9.5"
-                            fontFamily="JetBrains Mono, monospace"
-                            fill="#434B46"
-                          >
-                            {shortenPortName(link.toPort)}
-                          </text>
-                        </>
-                      )}
                     </g>
                   );
                 })}
+
+                {/* Live 1:1 Flexible Rubber-Band Cable stretching from plugged port to pointer */}
+                {liveWireOriginNode && canvasCursorPx && (
+                  <g>
+                    <path
+                      d={buildPixelWirePath(
+                        (liveWireOriginNode.x / 100) * canvasSize.w,
+                        (liveWireOriginNode.y / 100) * canvasSize.h,
+                        canvasCursorPx.x,
+                        canvasCursorPx.y,
+                      )}
+                      fill="none"
+                      stroke={liveWireColor}
+                      strokeWidth="2.6"
+                      strokeDasharray="6 4"
+                      strokeLinecap="round"
+                    />
+                    <circle
+                      cx={canvasCursorPx.x}
+                      cy={canvasCursorPx.y}
+                      r={5.5}
+                      fill={liveWireColor}
+                      stroke="#FFFFFF"
+                      strokeWidth={2}
+                    />
+                  </g>
+                )}
               </svg>
+
+              {/* Draggable Physical Cable Plug Handles right beside each port! */}
+              {showPortLabels &&
+                toolMode !== 'delete' &&
+                topology.links.map((link) => {
+                  const a = topology.nodes.find((n) => n.id === link.fromNodeId);
+                  const b = topology.nodes.find((n) => n.id === link.toNodeId);
+                  if (!a || !b) return null;
+                  const x1 = (a.x / 100) * canvasSize.w;
+                  const y1 = (a.y / 100) * canvasSize.h;
+                  const x2 = (b.x / 100) * canvasSize.w;
+                  const y2 = (b.y / 100) * canvasSize.h;
+                  const ptA = pointAlongLine(x1, y1, x2, y2, 46);
+                  const ptB = pointAlongLine(x2, y2, x1, y1, 46);
+
+                  return (
+                    <div key={`handles-${link.id}`}>
+                      <button
+                        type="button"
+                        title={`Drag plug to move ${a.name} ${link.fromPort}, or click to inspect ports`}
+                        style={{ left: `${ptA.x}px`, top: `${ptA.y - 16}px` }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                        }}
+                        onPointerDown={(e) => {
+                          if (e.button !== 0 || activeCable) return;
+                          e.stopPropagation();
+                          e.preventDefault();
+                          handleStartRewireLink(link, 'from', e.clientX, e.clientY, false);
+                        }}
+                        className="absolute -translate-x-1/2 -translate-y-1/2 z-20 px-1.5 py-0.5 rounded bg-white/95 border border-[#161A17]/[0.14] hover:border-[#0C6E52] hover:text-[#0C6E52] font-mono text-[9.5px] font-medium text-[#434B46] shadow-xs cursor-grab active:cursor-grabbing touch-none"
+                      >
+                        {shortenPortName(link.fromPort)}
+                      </button>
+                      <button
+                        type="button"
+                        title={`Drag plug to move ${b.name} ${link.toPort}, or click to inspect ports`}
+                        style={{ left: `${ptB.x}px`, top: `${ptB.y - 16}px` }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                        }}
+                        onPointerDown={(e) => {
+                          if (e.button !== 0 || activeCable) return;
+                          e.stopPropagation();
+                          e.preventDefault();
+                          handleStartRewireLink(link, 'to', e.clientX, e.clientY, false);
+                        }}
+                        className="absolute -translate-x-1/2 -translate-y-1/2 z-20 px-1.5 py-0.5 rounded bg-white/95 border border-[#161A17]/[0.14] hover:border-[#0C6E52] hover:text-[#0C6E52] font-mono text-[9.5px] font-medium text-[#434B46] shadow-xs cursor-grab active:cursor-grabbing touch-none"
+                      >
+                        {shortenPortName(link.toPort)}
+                      </button>
+                    </div>
+                  );
+                })}
 
               {/* Clickable Link Delete Badges in Delete Mode */}
               {toolMode === 'delete' &&
@@ -1048,9 +1589,10 @@ export function PacketTracerStudio({
                     <button
                       key={`del-${link.id}`}
                       type="button"
-                      onClick={() =>
-                        setTopology((prev) => ({ ...prev, links: prev.links.filter((l) => l.id !== link.id) }))
-                      }
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setTopology((prev) => ({ ...prev, links: prev.links.filter((l) => l.id !== link.id) }));
+                      }}
                       style={{ left: `${(a.x + b.x) / 2}%`, top: `${(a.y + b.y) / 2}%` }}
                       className="absolute -translate-x-1/2 -translate-y-1/2 px-2.5 py-0.5 rounded-full bg-[#DC2626] text-white text-[10px] font-semibold z-30 shadow-sm"
                     >
@@ -1059,30 +1601,91 @@ export function PacketTracerStudio({
                   );
                 })}
 
-              {/* Animated Simulation PDU Envelope */}
-              {simMode === 'simulation' && currentSimEvent && envelopeNode && (
+              {/* Draggable Pending Message Envelope when user placed a draft message on a source device */}
+              {pduSourceId &&
+                (() => {
+                  const srcNode = topology.nodes.find((n) => n.id === pduSourceId);
+                  if (!srcNode) return null;
+                  return (
+                    <button
+                      type="button"
+                      onClick={(e) => e.stopPropagation()}
+                      onPointerDown={(e) => {
+                        if (e.button !== 0) return;
+                        e.stopPropagation();
+                        e.preventDefault();
+                        setActiveDrag({
+                          kind: 'pdu-drag',
+                          sourceNodeId: srcNode.id,
+                          startClientX: e.clientX,
+                          startClientY: e.clientY,
+                          clientX: e.clientX,
+                          clientY: e.clientY,
+                          moved: false,
+                        });
+                      }}
+                      style={{
+                        left: `${srcNode.x}%`,
+                        top: `${Math.max(11, srcNode.y - 12)}%`,
+                      }}
+                      title="Drag this message onto any destination device, or click the destination device"
+                      className="absolute -translate-x-1/2 -translate-y-1/2 z-30 px-2.5 py-1 rounded-full bg-[#0C6E52] text-white font-mono text-[10.5px] font-bold shadow-md flex items-center gap-1.5 ring-2 ring-white cursor-grab active:cursor-grabbing touch-none"
+                    >
+                      <Mail className="w-3.5 h-3.5" />
+                      <span>Drag to send</span>
+                    </button>
+                  );
+                })()}
+
+              {/* Clickable AND Draggable Message Envelope (Visible in BOTH Realtime AND Simulation!) */}
+              {currentSimEvent && envelopeNode && (
                 <button
                   type="button"
-                  onClick={() => setInspectEvent(currentSimEvent)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setInspectEvent(currentSimEvent);
+                    }
+                  }}
+                  onPointerDown={(e) => {
+                    if (e.button !== 0) return;
+                    e.stopPropagation();
+                    e.preventDefault();
+                    setActiveDrag({
+                      kind: 'pdu-drag',
+                      sourceNodeId: envelopeNode.id,
+                      startClientX: e.clientX,
+                      startClientY: e.clientY,
+                      clientX: e.clientX,
+                      clientY: e.clientY,
+                      moved: false,
+                    });
+                  }}
                   style={{
                     left: `${envelopeNode.x}%`,
-                    top: `${Math.max(12, envelopeNode.y - 12)}%`,
+                    top: `${Math.max(11, envelopeNode.y - 12)}%`,
                     backgroundColor: currentSimEvent.status === 'dropped' ? '#DC2626' : currentSimEvent.color,
                   }}
-                  title="Click envelope to inspect all 7 OSI layers"
-                  className="absolute -translate-x-1/2 -translate-y-1/2 z-30 px-2.5 py-1 rounded-full text-white font-mono text-[10px] font-bold shadow-md flex items-center gap-1 transition-all duration-500 ease-in-out ring-2 ring-white"
+                  title="Click message to inspect all 7 OSI layers, or drag onto another device to re-send"
+                  className="absolute -translate-x-1/2 -translate-y-1/2 z-30 px-2.5 py-1 rounded-full text-white font-mono text-[10.5px] font-bold shadow-md flex items-center gap-1.5 transition-all duration-300 ease-in-out ring-2 ring-white hover:scale-105 cursor-pointer touch-none"
                 >
-                  <Mail className="w-3 h-3" />
-                  {currentSimEvent.protocol}
-                  {currentSimEvent.status === 'dropped' ? ' ✕' : ''}
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>{currentSimEvent.protocol}</span>
+                  <span>{currentSimEvent.status === 'dropped' ? '✕' : currentSimEvent.status === 'delivered' ? '✓' : '…'}</span>
                 </button>
               )}
 
-              {/* Illustrated Draggable / Clickable Cisco Device Nodes */}
+              {/* Illustrated 1:1 Draggable Cisco Device Nodes + Exact Port Bay Trigger */}
               {topology.nodes.map((node) => {
                 const spec = getCatalogItem(node.modelId);
                 const isWireSrc = pendingWire?.nodeId === node.id || pduSourceId === node.id;
                 const isInspected = inspectNodeId === node.id;
+                const isDragHovered =
+                  (activeDrag?.kind === 'cable-drag' && activeDrag.hoveredNodeId === node.id) ||
+                  (activeDrag?.kind === 'pdu-drag' && activeDrag.hoveredNodeId === node.id);
                 const isBeaconTarget =
                   showGuidedRail && currentObjective?.focusNodeId === node.id && !inspectNodeId && !activeCable;
                 const primaryIp =
@@ -1095,22 +1698,36 @@ export function PacketTracerStudio({
                 return (
                   <div
                     key={node.id}
+                    data-canvas-node={node.id}
                     style={{ left: `${node.x}%`, top: `${node.y}%` }}
-                    onPointerDown={(e) => handleNodePointerDown(e, node)}
-                    onClick={() => {
-                      if (suppressNextClickRef.current) return;
-                      handleNodeClick(node);
+                    onClick={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => {
+                      if (e.button !== 0) return;
+                      e.stopPropagation();
+                      if (toolMode !== 'select' || activeCable) {
+                        handleNodeClick(node);
+                        return;
+                      }
+                      setActiveDrag({
+                        kind: 'node',
+                        nodeId: node.id,
+                        startClientX: e.clientX,
+                        startClientY: e.clientY,
+                        startNodeX: node.x,
+                        startNodeY: node.y,
+                        moved: false,
+                      });
                     }}
                     role="button"
                     tabIndex={0}
-                    aria-label={`Open ${node.name} (${spec.displayName})`}
+                    aria-label={`Drag or click to open ${node.name} (${spec.displayName})`}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
                         handleNodeClick(node);
                       }
                     }}
-                    className="absolute -translate-x-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-1 cursor-pointer group rounded-2xl p-1"
+                    className="absolute -translate-x-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-0.5 cursor-grab active:cursor-grabbing group rounded-2xl p-1 touch-none"
                   >
                     {isBeaconTarget && (
                       <span className="absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap px-2 py-0.5 rounded-full bg-[#0C6E52] text-white text-[10px] font-semibold shadow-sm pointer-events-none">
@@ -1118,20 +1735,39 @@ export function PacketTracerStudio({
                       </span>
                     )}
 
+                    {/* Quick physical ports inspect pill on hover */}
+                    <button
+                      type="button"
+                      title={`Inspect exact physical ports on ${node.name}`}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPortBayNodeId((cur) => (cur === node.id ? null : node.id));
+                      }}
+                      className="opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity absolute -top-2 -right-2 z-30 p-1 rounded-full bg-[#1C211E] text-white border border-white/25 shadow-sm hover:bg-[#0C6E52]"
+                      aria-label={`View physical ports on ${node.name}`}
+                    >
+                      <Plug className="w-3 h-3" />
+                    </button>
+
                     <div
-                      className={`relative rounded-[16px] p-1 transition-transform duration-150 group-hover:-translate-y-0.5 ${
-                        isBeaconTarget ? 'beacon-ring' : ''
+                      className={`relative rounded-[16px] p-1 transition-all duration-150 ${
+                        isDragHovered
+                          ? 'ring-2 ring-[#0C6E52] bg-[#E7F5EF]/70 scale-105'
+                          : isBeaconTarget
+                            ? 'beacon-ring'
+                            : 'group-hover:-translate-y-0.5'
                       }`}
                     >
                       <CiscoDeviceArtwork
                         modelId={node.modelId}
-                        active={isWireSrc || isInspected}
+                        active={isWireSrc || isInspected || isDragHovered}
                         powerOn={node.powerOn}
                         size="md"
                       />
                     </div>
 
-                    <div className="px-1.5 py-0.5 rounded-md bg-white/88 backdrop-blur-[2px] text-center">
+                    <div className="px-1.5 py-0.5 rounded-md bg-white/90 backdrop-blur-[2px] text-center">
                       <div className="text-[11px] font-semibold text-[#161A17] whitespace-nowrap leading-tight group-hover:text-[#0C6E52] transition-colors">
                         {node.name}
                       </div>
@@ -1143,61 +1779,34 @@ export function PacketTracerStudio({
                 );
               })}
 
-              {/* Manual Port Picker Popover */}
-              {portPicker && (() => {
-                const target = topology.nodes.find((n) => n.id === portPicker.nodeId);
-                if (!target) return null;
-                const used = getUsedPorts(topology.links, target.id);
-                return (
-                  <div
-                    style={{
-                      left: `${Math.min(76, Math.max(24, target.x))}%`,
-                      top: `${Math.min(72, Math.max(20, target.y))}%`,
-                    }}
-                    className="absolute -translate-x-1/2 z-40 studio-panel-elevated rounded-[12px] p-2.5 w-56 space-y-1 bg-white"
-                  >
-                    <div className="text-[11px] font-semibold text-[#161A17] px-1.5 pb-1 border-b border-[#161A17]/[0.09]">
-                      Pick port on {target.name}
-                    </div>
-                    {target.ports.map((p) => {
-                      const busy = used.has(p.name) && activeCable !== 'wireless';
-                      return (
-                        <button
-                          key={p.name}
-                          type="button"
-                          disabled={busy}
-                          onClick={() => {
-                            if (portPicker.stage === 'from') {
-                              setPendingWire({ nodeId: target.id, port: p.name });
-                              setPortPicker(null);
-                              setStatusMessage(`Plugged into ${target.name} ${shortenPortName(p.name)}. Click destination device.`);
-                            } else if (pendingWire?.port && activeCable && activeCable !== 'auto') {
-                              commitConnection(pendingWire.nodeId, pendingWire.port, target.id, p.name, activeCable);
-                            }
-                          }}
-                          className="w-full flex items-center justify-between px-2 py-1.5 rounded-[7px] text-xs hover:bg-[#E7F5EF] disabled:opacity-35 text-left"
-                        >
-                          <span className="font-mono text-[#161A17]">{p.name}</span>
-                          <span className="text-[10px] text-[#5F6862]">{busy ? 'in use' : p.media}</span>
-                        </button>
-                      );
-                    })}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPortPicker(null);
-                        setPendingWire(null);
-                      }}
-                      className="w-full text-center text-[11px] text-[#5F6862] hover:text-[#161A17] pt-1"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                );
-              })()}
+              {/* Exact Physical Port Shapes Bay Popover (opens on hover-with-cable OR port click!) */}
+              {portBayNode && (
+                <DevicePortBayPopover
+                  node={portBayNode}
+                  topology={topology}
+                  activeCable={liveWireCableType}
+                  pendingFromNodeId={liveWireOriginNode?.id}
+                  pendingFromPort={
+                    (activeDrag?.kind === 'cable-drag' ? activeDrag.fromPort : undefined) ?? pendingWire?.port
+                  }
+                  hoveredPortName={activeDrag?.kind === 'cable-drag' ? activeDrag.hoveredPort ?? null : null}
+                  onSelectPort={(portName) => handlePortSelection(portBayNode.id, portName)}
+                  onStartRewirePort={handleStartRewireLink}
+                  onUnplugLink={(linkId) => {
+                    setTopology((prev) => ({
+                      ...prev,
+                      links: prev.links.filter((l) => l.id !== linkId),
+                    }));
+                    setStatusMessage('Cable unplugged from port.');
+                  }}
+                  onClose={() => {
+                    setPortBayNodeId(null);
+                  }}
+                />
+              )}
             </div>
 
-            {/* Plain-English "What Just Happened?" Trace Ribbon */}
+            {/* Plain-English "What Just Happened?" Message Ribbon */}
             {(journeyStory || statusMessage) && (
               <div className="px-4 py-2.5 bg-[#FAFBF8] border-t border-[#161A17]/[0.09] flex flex-wrap items-center justify-between gap-3 text-xs">
                 <span className="text-[#161A17] leading-snug">{journeyStory ?? statusMessage}</span>
@@ -1209,7 +1818,7 @@ export function PacketTracerStudio({
                       className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] bg-[#E7F5EF] text-[#084D38] font-semibold hover:bg-[#D4EDE1] transition-colors"
                     >
                       <Layers className="w-3.5 h-3.5" />
-                      Inspect 7 OSI layers
+                      Click message · 7 OSI layers
                     </button>
                     {simMode === 'realtime' && (
                       <button
@@ -1221,7 +1830,7 @@ export function PacketTracerStudio({
                         }}
                         className="text-xs font-medium text-[#0C6E52] hover:underline"
                       >
-                        Replay in Simulation
+                        Step in Simulation
                       </button>
                     )}
                   </div>
@@ -1230,7 +1839,7 @@ export function PacketTracerStudio({
             )}
           </div>
 
-          {/* Right Simulation Panel (only visible in Simulation Mode) */}
+          {/* Right Simulation Panel */}
           {simMode === 'simulation' && (
             <aside className="lg:col-span-3 border-t lg:border-t-0 lg:border-l border-[#161A17]/[0.09] bg-[#FAFBF8] p-4 flex flex-col justify-between gap-4 max-h-[580px]">
               <div className="space-y-3 flex-1 overflow-hidden flex flex-col">
@@ -1289,7 +1898,7 @@ export function PacketTracerStudio({
                 <div className="flex-1 overflow-y-auto rounded-[10px] bg-white border border-[#161A17]/[0.1]">
                   {filteredEvents.length === 0 ? (
                     <div className="p-4 text-xs text-[#5F6862] text-center leading-relaxed">
-                      Click the envelope tool on the left rail, then pick two devices to watch packets move hop by hop.
+                      Drag or click the envelope tool on the left rail onto two devices to watch packets step hop by hop.
                     </div>
                   ) : (
                     <table className="w-full text-left text-[11px] font-mono tabular-data border-collapse">
@@ -1355,7 +1964,7 @@ export function PacketTracerStudio({
           )}
         </div>
 
-        {/* 3. Docked Collapsible Hardware & Cable Drawer */}
+        {/* 3. Docked Collapsible Hardware & Cable Drawer (100% Drag-to-Canvas Enabled!) */}
         <div className="border-t border-[#161A17]/[0.09] bg-[#F7F7F3]">
           <button
             type="button"
@@ -1365,7 +1974,7 @@ export function PacketTracerStudio({
             <span className="font-semibold text-[#161A17]">
               Hardware &amp; Cables Drawer
               <span className="font-normal text-[#5F6862] ml-2">
-                31 Cisco models · 10 cable types
+                Drag any router, switch, PC, or cable directly onto the canvas
               </span>
             </span>
             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0C6E52]">
@@ -1432,14 +2041,21 @@ export function PacketTracerStudio({
                         <button
                           key={cable.id}
                           type="button"
-                          title={cable.description}
-                          onClick={() => {
-                            setActiveCable(selected ? null : cable.id);
-                            setPendingWire(null);
-                            setPortPicker(null);
-                            setToolMode('select');
+                          title={`Drag onto a device to plug in ${cable.name}, or click to select`}
+                          onPointerDown={(e) => {
+                            if (e.button !== 0) return;
+                            e.preventDefault();
+                            setActiveDrag({
+                              kind: 'cable-drag',
+                              cableType: cable.id,
+                              startClientX: e.clientX,
+                              startClientY: e.clientY,
+                              clientX: e.clientX,
+                              clientY: e.clientY,
+                              moved: false,
+                            });
                           }}
-                          className={`shrink-0 px-3 py-2 rounded-[10px] border text-left transition-colors min-w-[96px] ${
+                          className={`shrink-0 px-3 py-2 rounded-[10px] border text-left transition-colors min-w-[96px] cursor-grab active:cursor-grabbing touch-none ${
                             selected
                               ? 'bg-[#E7F5EF] border-[#0C6E52] text-[#084D38]'
                               : 'bg-white border-[#161A17]/[0.11] text-[#161A17] hover:border-[#0C6E52]'
@@ -1462,9 +2078,21 @@ export function PacketTracerStudio({
                       <button
                         key={dev.modelId}
                         type="button"
-                        title={dev.description}
-                        onClick={() => handlePlaceDevice(dev.modelId)}
-                        className="shrink-0 px-2.5 py-1.5 rounded-[10px] bg-white border border-[#161A17]/[0.11] hover:border-[#0C6E52] hover:bg-[#E7F5EF]/50 transition-colors flex flex-col items-center gap-1 min-w-[84px]"
+                        title={`Drag onto canvas or click to place ${dev.displayName}`}
+                        onPointerDown={(e) => {
+                          if (e.button !== 0) return;
+                          e.preventDefault();
+                          setActiveDrag({
+                            kind: 'tray-device',
+                            modelId: dev.modelId,
+                            startClientX: e.clientX,
+                            startClientY: e.clientY,
+                            clientX: e.clientX,
+                            clientY: e.clientY,
+                            moved: false,
+                          });
+                        }}
+                        className="shrink-0 px-2.5 py-1.5 rounded-[10px] bg-white border border-[#161A17]/[0.11] hover:border-[#0C6E52] hover:bg-[#E7F5EF]/50 transition-colors flex flex-col items-center gap-1 min-w-[84px] cursor-grab active:cursor-grabbing touch-none"
                       >
                         <CiscoDeviceArtwork modelId={dev.modelId} size="sm" />
                         <span className="text-[11px] font-medium text-[#161A17] whitespace-nowrap">
@@ -1478,7 +2106,39 @@ export function PacketTracerStudio({
         </div>
       </div>
 
-      {/* Packet Tracer Device Window Modal */}
+      {/* 1:1 Floating Drag Ghosts (Device, Cable Plug, or Message Envelope) */}
+      {activeDrag?.kind === 'tray-device' && activeDrag.moved && (
+        <div
+          style={{ left: activeDrag.clientX, top: activeDrag.clientY }}
+          className="fixed -translate-x-1/2 -translate-y-1/2 z-50 pointer-events-none flex flex-col items-center gap-1"
+        >
+          <CiscoDeviceArtwork modelId={activeDrag.modelId} active size="md" />
+          <span className="px-2 py-0.5 rounded bg-[#161A17] text-white text-[10px] font-semibold shadow">
+            {getCatalogItem(activeDrag.modelId).shortLabel}
+          </span>
+        </div>
+      )}
+
+      {activeDrag?.kind === 'cable-drag' && activeDrag.moved && (
+        <div
+          style={{ left: activeDrag.clientX + 14, top: activeDrag.clientY - 14 }}
+          className="fixed z-50 pointer-events-none"
+        >
+          <CablePlugCursor cableType={activeDrag.cableType} />
+        </div>
+      )}
+
+      {activeDrag?.kind === 'pdu-drag' && activeDrag.moved && (
+        <div
+          style={{ left: activeDrag.clientX, top: activeDrag.clientY }}
+          className="fixed -translate-x-1/2 -translate-y-1/2 z-50 pointer-events-none px-2.5 py-1 rounded-full bg-[#0C6E52] text-white font-mono text-[11px] font-bold shadow-lg flex items-center gap-1.5 ring-2 ring-white"
+        >
+          <Mail className="w-3.5 h-3.5" />
+          Message
+        </div>
+      )}
+
+      {/* Draggable Packet Tracer Device Window Modal */}
       {inspectNode && (
         <PacketTracerDeviceModal
           key={inspectNode.id}
@@ -1501,13 +2161,14 @@ export function PacketTracerStudio({
           onEmitEvents={(events, summary) => {
             setSimEvents(events);
             setSimStepIdx(events.length > 0 ? 0 : -1);
+            setSimPlaying(events.length > 0);
             setStatusMessage(summary);
           }}
           onClose={() => setInspectNodeId(null)}
         />
       )}
 
-      {/* 7-Layer OSI PDU Inspector Modal */}
+      {/* Draggable 7-Layer OSI Message Inspector Modal */}
       {inspectEvent && (
         <PduInspectorModal
           event={inspectEvent}

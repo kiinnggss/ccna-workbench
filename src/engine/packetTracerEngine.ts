@@ -900,6 +900,49 @@ export function resolveAutoConnection(
   return { ok: false, error: `No compatible free ports between ${nodeA.name} and ${nodeB.name}.` };
 }
 
+export function isPortCompatibleWithCable(
+  portMedia: PtPortSpec['media'],
+  cableType: PtCableType,
+): { ok: boolean; reason?: string } {
+  if (cableType === 'auto') return { ok: true };
+  if (cableType === 'straight' || cableType === 'crossover') {
+    return portMedia === 'ethernet'
+      ? { ok: true }
+      : { ok: false, reason: 'Needs RJ-45 Ethernet' };
+  }
+  if (cableType === 'console') {
+    return portMedia === 'console' || portMedia === 'rs232'
+      ? { ok: true }
+      : { ok: false, reason: 'Needs Console or RS-232' };
+  }
+  if (cableType === 'fiber') {
+    return portMedia === 'fiber'
+      ? { ok: true }
+      : { ok: false, reason: 'Needs Optical Fiber SFP' };
+  }
+  if (cableType === 'serial-dce' || cableType === 'serial-dte') {
+    return portMedia === 'serial'
+      ? { ok: true }
+      : { ok: false, reason: 'Needs Serial WAN' };
+  }
+  if (cableType === 'coaxial') {
+    return portMedia === 'coax'
+      ? { ok: true }
+      : { ok: false, reason: 'Needs Coaxial F-port' };
+  }
+  if (cableType === 'phone') {
+    return portMedia === 'phone'
+      ? { ok: true }
+      : { ok: false, reason: 'Needs RJ-11 Phone' };
+  }
+  if (cableType === 'wireless') {
+    return portMedia === 'wireless'
+      ? { ok: true }
+      : { ok: false, reason: 'Needs Wireless NIC' };
+  }
+  return { ok: true };
+}
+
 export function validateManualConnection(
   nodeA: PtNode,
   portAName: string,

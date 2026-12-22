@@ -1,5 +1,6 @@
-import { evaluateLinkStatus, getCatalogItem } from '../engine/packetTracerEngine';
+import { evaluateLinkStatus, getCatalogItem, PT_CABLE_CATALOG } from '../engine/packetTracerEngine';
 import type { PtDeviceModelId, PtNode, PtTopologyState } from '../engine/packetTracerTypes';
+import { PORT_SHAPE_LABEL, PortConnectorSvg } from './PhysicalPortShapes';
 
 interface CiscoDeviceArtworkProps {
   modelId: PtDeviceModelId;
@@ -338,21 +339,30 @@ export function PhysicalChassisFaceplate({
         </div>
       </div>
 
-      {/* Realistic Port Jacks Row */}
+      {/* Realistic Port Jacks Row using Exact Physical Connector Shapes */}
       <div className="flex flex-wrap gap-2.5">
         {node.ports.map((p) => {
+          const attachedLink = topology.links.find(
+            (l) =>
+              (l.fromNodeId === node.id && l.fromPort === p.name) ||
+              (l.toNodeId === node.id && l.toPort === p.name),
+          );
           const st = getPortStatus(p.name);
-          const isConsole = p.media === 'console';
-          const isFiber = p.media === 'fiber';
-          const isSerial = p.media === 'serial';
+          const pluggedColor = attachedLink
+            ? PT_CABLE_CATALOG.find((c) => c.id === attachedLink.cableType)?.color ?? '#E5E7EB'
+            : undefined;
+          const peerName = attachedLink
+            ? topology.nodes.find(
+                (n) => n.id === (attachedLink.fromNodeId === node.id ? attachedLink.toNodeId : attachedLink.fromNodeId),
+              )?.name
+            : null;
 
           return (
             <div
               key={p.name}
-              className="rounded-[8px] bg-[#282F2B] border border-white/[0.1] px-2.5 py-2 flex flex-col items-center gap-1.5 min-w-[78px]"
+              className="rounded-[9px] bg-[#262D29] border border-white/[0.1] px-2.5 py-2 flex flex-col items-center gap-1.5 min-w-[92px]"
             >
-              {/* Status LED */}
-              <div className="w-full flex items-center justify-between text-[9px] font-mono text-[#A6B0A9]">
+              <div className="w-full flex items-center justify-between text-[9px] font-mono text-[#B7C1BA]">
                 <span>{p.shortName}</span>
                 <span
                   className={`w-2 h-2 rounded-full ${
@@ -366,31 +376,16 @@ export function PhysicalChassisFaceplate({
                 />
               </div>
 
-              {/* Port Jack Silhouette */}
-              <div
-                className={`w-10 h-6 rounded-[4px] border flex items-center justify-center ${
-                  isConsole
-                    ? 'bg-[#0C4A6E] border-[#38BDF8]/60'
-                    : isFiber
-                      ? 'bg-[#171A18] border-[#EA580C]/60'
-                      : isSerial
-                        ? 'bg-[#171A18] border-[#DC2626]/60'
-                        : 'bg-[#111412] border-white/[0.18]'
-                }`}
-              >
-                {isFiber ? (
-                  <span className="flex gap-1">
-                    <span className="w-2.5 h-2.5 rounded-full border border-[#FB923C]/80" />
-                    <span className="w-2.5 h-2.5 rounded-full border border-[#FB923C]/80" />
-                  </span>
-                ) : isSerial ? (
-                  <span className="w-6 h-2 rounded-full bg-[#3A433D] border border-white/20" />
-                ) : (
-                  <span className="w-5 h-3 rounded-t-[2px] border-t-2 border-x border-[#9BA39D]/55 mt-1" />
-                )}
-              </div>
+              <PortConnectorSvg
+                media={p.media}
+                status={st}
+                pluggedColor={pluggedColor}
+                size="sm"
+              />
 
-              <span className="text-[9px] uppercase tracking-wider text-[#9BA39D]">{p.media}</span>
+              <span className="text-[9px] text-[#9BA39D] truncate max-w-[84px]">
+                {peerName ? `→ ${peerName}` : PORT_SHAPE_LABEL[p.media]}
+              </span>
             </div>
           );
         })}
